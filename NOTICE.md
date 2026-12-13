@@ -1,0 +1,12 @@
+# Avisos de terceros
+
+## Modelo de segmentación de uñas (`nail_seg.onnx`)
+- Origen: https://huggingface.co/nngeek195/nail-segmentation-v1 (autor: nngeek195), U-Net, licencia MIT declarada en su ficha.
+- Convertido a ONNX sin reentrenar por el proyecto https://github.com/shacokent/fingertip (revisión del repositorio al 2026-12-13).
+- Datos de entrenamiento: "Nail Segmentation Dataset" (Muhammad Hammad, Kaggle), dominio público (CC0).
+- Sesgo posible por cámara, luz y tonos de piel: hay que validarlo con las manos de las clientas.
+
+## Otras librerías (se cargan desde jsDelivr)
+- MediaPipe Tasks Vision (Google), licencia Apache 2.0, y su modelo `hand_landmarker`.
+- ONNX Runtime Web (Microsoft), licencia MIT.
+- qrcode-generator (Kazuhiko Arase), licencia MIT (incluida dentro de `index.html`).

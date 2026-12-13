@@ -2451,7 +2451,9 @@ const CFG = {
   wa: (Q.get('wa') || '').replace(/\D/g, ''),
   brand: (Q.get('brand') || '').replace('#', ''),
   demo: Q.has('demo'),
-  noise: +(Q.get('noise')||0)
+  noise: +(Q.get('noise')||0),
+  still: Q.get('still') || '', lmj: Q.get('lmj') || '', dbg: Q.has('debug'),
+  model: Q.get('model') || 'nail_seg.onnx'
 };
 if (/^[0-9a-f]{6}$/i.test(CFG.brand)) document.documentElement.style.setProperty('--brand', '#' + CFG.brand);
 
@@ -2710,7 +2712,7 @@ function newTrack(label) {
   return { pLeft: label === 'Left' ? 1 : 0,
     fO: mk(2.2, .04), fTh: new OneEuro(2.2, 1.2), fS: new OneEuro(.9, .003), th: null,
     f: Array.from({ length: 21 }, () => [new OneEuro(), new OneEuro()]),
-    p: Array.from({ length: 21 }, () => ({ x: 0, y: 0, z: 0 })), sgn: 0, frames: 0, seen: 0, alpha: 0, wx: 0, wy: 0 };
+    p: Array.from({ length: 21 }, () => ({ x: 0, y: 0, z: 0 })), sgn: 0, frames: 0, seen: 0, alpha: 0, wx: 0, wy: 0, nails: null };
 }
 function smoothLandmarks(tr, lm, now) {
   const X = [], Y = [];
@@ -2765,34 +2767,169 @@ function isBack(tr) { const c = calib[labelOf(tr)]; return c == null ? null : Ma
 
 /* ───────── Render ───────── */
 function drawVideo() {
-  if (mirror) { ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1); ctx.drawImage(cam, 0, 0, W, H); ctx.restore(); }
-  else ctx.drawImage(cam, 0, 0, W, H);
+  if (fc.width !== W || fc.height !== H) { fc.width = W; fc.height = H; }
+  if (mirror) { fctx.save(); fctx.translate(W, 0); fctx.scale(-1, 1); fctx.drawImage(cam, 0, 0, W, H); fctx.restore(); }
+  else fctx.drawImage(cam, 0, 0, W, H);
+  ctx.drawImage(fc, 0, 0);
 }
+/* ───────── Segmentación de uñas ─────────
+   Modelo: U-Net 128×128 (nngeek195/nail-segmentation-v1, licencia MIT, datos CC0). Se recorta la zona de cada dedo
+   (girada para que la punta quede arriba), el modelo marca la uña real y de esa máscara se saca dónde está la cutícula,
+   el ancho, el largo y la inclinación. Esos datos se suavizan en el tiempo y se aplican a la uña dibujada. */
+const ORT_VER = '1.20.1', ORT_BASE = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VER}/dist/`;
+const SEG = { ready: false, sess: null, rr: 0, err: '', ms: 0, started: false };
+const fc = document.createElement('canvas'), fctx = fc.getContext('2d');
+const crop = document.createElement('canvas'); crop.width = crop.height = 128;
+const cctx = crop.getContext('2d', { willReadFrequently: true }); cctx.imageSmoothingQuality = 'high';
+const segIn = new Float32Array(3 * 128 * 128);
+const FORCE_BACK = () => !!CFG.still;
+window.__seg = SEG;
+
+function loadScript(src) { return new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = () => rej(new Error('no cargó ' + src)); document.head.appendChild(el); }); }
+async function initSeg() {
+  if (SEG.started) return; SEG.started = true;
+  try {
+    await loadScript(ORT_BASE + 'ort.wasm.min.js');
+    ort.env.wasm.wasmPaths = ORT_BASE; ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = true;   // corre en segundo plano, sin frenar el video
+    const r = await fetch(CFG.model); if (!r.ok) throw new Error('modelo ' + r.status);
+    SEG.sess = await ort.InferenceSession.create(await r.arrayBuffer(), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+    SEG.ready = true; segLoop();
+  } catch (e) { SEG.err = String((e && e.message) || e); console.warn('Segmentación de uñas no disponible; uso solo los puntos de la mano.', e); }
+}
+
+function fingerFrame(tr, F) {
+  const P = tr.p, S = dist(P[0], P[9]); if (S < 12) return null;
+  const tip = P[F.tip], dip = P[F.dip], L = dist(tip, dip); if (L < 1) return null;
+  const fs = L / (F.ref * S);
+  const vis = clamp((fs - .22) / .25, 0, 1) * (1 - clamp((tip.z - dip.z - .01) / .05, 0, 1));
+  const dx = (tip.x - dip.x) / L, dy = (tip.y - dip.y) / L;
+  const w = F.wk * S, Lb = Math.min(.62 * L, 1.3 * w);
+  const cx = dip.x + dx * (.30 * L + .5 * Lb), cy = dip.y + dy * (.30 * L + .5 * Lb);
+  return { S, tip, dip, L, fs, vis, dx, dy, th: Math.atan2(dy, dx), w, Lb, cx, cy };
+}
+function newEst() { const mk = () => new OneEuro(.9, 1.5, 1); return { n: 0, f: { a: mk(), b: mk(), d: mk(), L: mk(), w: mk() }, a: 0, b: 0, d: 0, L: 0, w: 0, fs: 1, last: 0 }; }
+
+function analyzeMask(p) {
+  const N = 128, T = .38, m = new Uint8Array(N * N);
+  for (let i = 0; i < N * N; i++) m[i] = p[i] > T ? 1 : 0;
+  const lab = new Uint8Array(N * N), st = new Int32Array(N * N), keep = new Uint8Array(N * N), comps = [];
+  for (let s0 = 0; s0 < N * N; s0++) {
+    if (!m[s0] || lab[s0]) continue;
+    const id = comps.length + 1; let sp = 0, area = 0, sx = 0, sy = 0; const pix = [];
+    st[sp++] = s0; lab[s0] = 1;
+    while (sp) {
+      const q = st[--sp], x = q % N, y = (q / N) | 0; area++; sx += x; sy += y; pix.push(q);
+      if (x > 0 && m[q - 1] && !lab[q - 1]) { lab[q - 1] = 1; st[sp++] = q - 1; }
+      if (x < N - 1 && m[q + 1] && !lab[q + 1]) { lab[q + 1] = 1; st[sp++] = q + 1; }
+      if (y > 0 && m[q - N] && !lab[q - N]) { lab[q - N] = 1; st[sp++] = q - N; }
+      if (y < N - 1 && m[q + N] && !lab[q + N]) { lab[q + N] = 1; st[sp++] = q + N; }
+    }
+    comps.push({ id, area, cx: sx / area, cy: sy / area, pix });
+  }
+  let total = 0;
+  for (const c of comps) {
+    const ex = (c.cx - 64) / 36, ey = (c.cy - 64) / 50;
+    if (c.area >= 30 && ex * ex + ey * ey < 1) { for (const q of c.pix) keep[q] = 1; total += c.area; }
+  }
+  if (total < 350) return null;
+  // relleno por filas (tapa los huecos internos) y regresión de la línea central
+  const rows = [];
+  for (let y = 0; y < N; y++) {
+    let x0 = -1, x1 = -1;
+    for (let x = 0; x < N; x++) if (keep[y * N + x]) { if (x0 < 0) x0 = x; x1 = x; }
+    if (x0 >= 0) rows.push([y, x0, x1]);
+  }
+  if (rows.length < 12) return null;
+  let sy = 0, sxm = 0, syy = 0, sxy = 0, n = rows.length;
+  for (const [y, x0, x1] of rows) { const mx = (x0 + x1) / 2; sy += y; sxm += mx; syy += y * y; sxy += y * mx; }
+  const varY = syy / n - (sy / n) ** 2, slope = varY > 1e-6 ? (sxy / n - (sy / n) * (sxm / n)) / varY : 0;
+  const dl = clamp(-Math.atan(slope), -.6, .6), sn = Math.sin(dl), cs = Math.cos(dl);
+  // centroide del área rellena y extensión a lo largo del eje
+  let mx = 0, my = 0, cnt = 0;
+  for (const [y, x0, x1] of rows) for (let x = x0; x <= x1; x++) { mx += x; my += y; cnt++; }
+  mx /= cnt; my /= cnt;
+  const bins = new Map(); let u0 = 1e9, u1 = -1e9;
+  for (const [y, x0, x1] of rows) for (let x = x0; x <= x1; x++) {
+    const a = x - mx, b = -(y - my), u = a * sn + b * cs, v = a * cs - b * sn;
+    if (u < u0) u0 = u; if (u > u1) u1 = u;
+    const k = Math.round(u / 3), e = bins.get(k) || [1e9, -1e9]; if (v < e[0]) e[0] = v; if (v > e[1]) e[1] = v; bins.set(k, e);
+  }
+  const len = u1 - u0; if (len < 10) return null;
+  const mid = [...bins.entries()].filter(([k]) => k * 3 >= u0 + .25 * len && k * 3 <= u0 + .85 * len).map(([, e]) => e);
+  if (mid.length < 3) return null;
+  const med = arr => { const q = arr.slice().sort((x, y) => x - y); return q[q.length >> 1]; };
+  const ww = med(mid.map(e => e[1] - e[0] + 1)), vm = med(mid.map(e => (e[0] + e[1]) / 2));
+  const oa = (mx - 64) + sn * u0 + cs * vm, ob = (64 - my) + cs * u0 - sn * vm;
+  return { oa, ob, dl, len, ww };
+}
+
+function cropInto(cx, cy, th, Sz) {
+  cctx.setTransform(1, 0, 0, 1, 0, 0); cctx.fillStyle = '#000'; cctx.fillRect(0, 0, 128, 128);
+  cctx.translate(64, 64); cctx.scale(128 / Sz, 128 / Sz); cctx.rotate(-(th + Math.PI / 2)); cctx.translate(-cx, -cy);
+  cctx.drawImage(fc, 0, 0); cctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+async function segOne(tr, fi, g, now) {
+  const Sz = 2.4 * g.w;
+  cropInto(g.cx, g.cy, g.th, Sz);
+  const im = cctx.getImageData(0, 0, 128, 128).data;
+  for (let i = 0; i < 16384; i++) { const o = i * 4; segIn[i] = (im[o] / 255 - .5) * 2; segIn[16384 + i] = (im[o + 1] / 255 - .5) * 2; segIn[32768 + i] = (im[o + 2] / 255 - .5) * 2; }
+  const t0 = performance.now();
+  const out = await SEG.sess.run({ image: new ort.Tensor('float32', new Float32Array(segIn), [1, 3, 128, 128]) });
+  SEG.ms = SEG.ms ? lerp(SEG.ms, performance.now() - t0, .2) : performance.now() - t0;
+  const prob = out.probabilities.data;
+  if (CFG.dbg) { (window.__segs = window.__segs || {})[fi] = { crop: crop.toDataURL(), prob: Array.from(prob).map(v => Math.round(v * 255)) }; }
+  const r = analyzeMask(prob); if (!r) return;
+  const k = Sz / 128, F = FINGERS[fi];
+  const w = r.ww * k, Ln = r.len * k;
+  if (w / (F.wk * g.S) < .55 || w / (F.wk * g.S) > 1.8 || Ln / g.Lb < .4 || Ln / g.Lb > 2.6) return;   // medida absurda: se ignora
+  tr.nails = tr.nails || FINGERS.map(newEst);
+  const e = tr.nails[fi], S = g.S, t = now;
+  const a = r.oa * k / S, b = r.ob * k / S;
+  if (e.n === 0) { e.a = a; e.b = b; e.d = r.dl; e.L = Ln / S; e.w = w / S; e.fs = g.fs; e.f.a.f(a, t); e.f.b.f(b, t); e.f.d.f(r.dl, t); e.f.L.f(Ln / S, t); e.f.w.f(w / S, t); }
+  else { e.a = e.f.a.f(a, t); e.b = e.f.b.f(b, t); e.d = e.f.d.f(r.dl, t); e.L = e.f.L.f(Ln / S, t); e.w = e.f.w.f(w / S, t); e.fs = lerp(e.fs, g.fs, .25); }
+  e.n++; e.last = now;
+}
+async function segLoop() {
+  let skip = 0;
+  for (;;) {
+    await new Promise(r => requestAnimationFrame(r));
+    if (!SEG.ready || !running || (++skip % 2)) continue;     // una uña cada dos cuadros: reparte el trabajo
+    const now = performance.now() / 1000, jobs = [];
+    for (const tr of tracks) {
+      if (!(FORCE_BACK() || isBack(tr)) || now - tr.seen > .15) continue;
+      FINGERS.forEach((F, fi) => { const g = fingerFrame(tr, F); if (g && g.vis > .6) jobs.push([tr, fi, g]); });
+    }
+    if (!jobs.length) continue;
+    const [tr, fi, g] = jobs[SEG.rr++ % jobs.length];
+    try { await segOne(tr, fi, g, now); } catch (e) { SEG.err = String((e && e.message) || e); console.warn('seg', e); }
+  }
+}
+
+/* ───────── Render ───────── */
 function renderHands(t, now) {
   for (const tr of tracks) {
-    const back = isBack(tr);
+    const back = FORCE_BACK() || isBack(tr);
     const fresh = now - tr.seen < .12;
     const target = (back && fresh) ? 1 : 0;
     tr.alpha = lerp(tr.alpha, target, target > tr.alpha ? .25 : .18);
     if (tr.alpha < .02) continue;
-    const P = tr.p, S = dist(P[0], P[9]);
-    if (S < 12) continue;
     FINGERS.forEach((F, fi) => {
-      const tip = P[F.tip], dip = P[F.dip];
-      const L = dist(tip, dip);
-      const fs = L / (F.ref * S);
-      const vis = clamp((fs - .22) / .25, 0, 1) * (1 - clamp((tip.z - dip.z - .01) / .05, 0, 1));
-      if (vis <= .02) return;
-      const dx = (tip.x - dip.x) / L, dy = (tip.y - dip.y) / L;
-      const w = F.wk * S;
-      const Lb = Math.min(.62 * L, 1.3 * w);
-      const ext = LENGTHS[state.len].ext * w * clamp(fs, .3, 1);
-      const Lt = Lb + ext;
+      const g = fingerFrame(tr, F); if (!g || g.vis <= .02) return;
+      const e = tr.nails && tr.nails[fi];
+      const refined = e && e.n >= 2;
+      let ox, oy, ang, w, Lnat;
+      if (refined) {
+        const nx = -g.dy, ny = g.dx;                       // derecha del dedo (en el recorte)
+        ox = g.cx + nx * e.a * g.S + g.dx * e.b * g.S; oy = g.cy + ny * e.a * g.S + g.dy * e.b * g.S;
+        ang = g.th + e.d; w = e.w * g.S; Lnat = 1.13 * e.L * g.S * clamp(g.fs / e.fs, .35, 1.15);   // 1.13: el modelo no incluye el borde libre
+      } else {
+        ox = g.dip.x + g.dx * .30 * g.L; oy = g.dip.y + g.dy * .30 * g.L; ang = g.th; w = F.wk * g.S; Lnat = g.Lb;
+      }
+      const ext = LENGTHS[state.len].ext * w * clamp(g.fs, .3, 1);
       ctx.save();
-      ctx.translate(dip.x + dx * .30 * L, dip.y + dy * .30 * L);
-      ctx.rotate(Math.atan2(dy, dx));
-      ctx.globalAlpha = tr.alpha * vis;
-      drawNail(ctx, state.design, state.shape, w, Lt, fi + 1, t / 1000);
+      ctx.translate(ox, oy); ctx.rotate(ang);
+      ctx.globalAlpha = tr.alpha * g.vis;
+      drawNail(ctx, state.design, state.shape, w, Lnat + ext, fi + 1, t / 1000);
       ctx.restore();
     });
   }
@@ -2837,10 +2974,26 @@ function drawDemoBackdrop(lm) {
 
 /* ───────── Bucle principal ───────── */
 let demoSeen = 0;
+const STILL = { img: null, lm: null };
+async function loadStill() {
+  const img = new Image(); img.src = CFG.still; await img.decode();
+  const j = await (await fetch(CFG.lmj)).json();
+  const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+  cv.width = W = Math.round(img.naturalWidth * k); cv.height = H = Math.round(img.naturalHeight * k);
+  fc.width = W; fc.height = H;
+  STILL.lm = j.map(([x, y]) => ({ x: x / img.naturalWidth, y: y / img.naturalHeight, z: 0 })); STILL.img = img;
+  $('intro').hidden = true; running = true; mirror = false; initSeg();
+}
 function frame(ts) {
   requestAnimationFrame(frame);
   if (!running) return;
   const now = ts / 1000;
+  if (CFG.still) {
+    if (!STILL.img) return;
+    fctx.drawImage(STILL.img, 0, 0, W, H); ctx.drawImage(fc, 0, 0);
+    updateTracks([{ lm: STILL.lm, label: 'Right' }], now);
+    renderHands(ts, now); return;
+  }
   if (CFG.demo) {
     const lm = demoLandmarks(now);
     drawDemoBackdrop(lm);
@@ -3021,12 +3174,14 @@ function bind() {
 let trackerStarted = false;
 function ensureTracker() {
   if (trackerStarted) return; trackerStarted = true;
+  initSeg();
   initTracker().catch(e => { console.error(e); trackerError = 'No cargó el rastreo. Revisa tu internet y recarga.'; });
 }
 buildTabs(); buildChips(); bind();
 document.addEventListener('visibilitychange', () => { if (document.hidden && rec && rec.state === 'recording') stopRec(); });
 requestAnimationFrame(frame);
 if (CFG.demo) { $('intro').hidden = true; running = true; mirror = false; }
+if (CFG.still) loadStill().catch(e => console.error('still', e));
 
 /* ayuda para pruebas internas */
 window.__sheet = () => {
