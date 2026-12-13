@@ -120,7 +120,7 @@ label.ghost{display:grid;place-items:center;cursor:pointer;font-size:14px}
       <li>Mueve la mano y cambia de diseño.</li>
     </ol>
     <button class="big" id="go">Activar cámara</button>
-    <div id="qrBox"><canvas id="qr" width="112" height="112" aria-label="Código QR para abrir esta página en tu celular"></canvas><p><b>¿Prefieres el celular?</b><br>Escanea este código con la cámara de tu teléfono y se abre aquí mismo.</p></div>
+    <div id="qrBox"><canvas id="qr" width="112" height="112" aria-label="Código QR para abrir esta página en tu celular"></canvas><p><b>Comparte este probador</b><br>Escanea el código con la cámara de otro teléfono y se abre aquí mismo.<br><button id="btnExport" type="button" style="margin-top:6px;background:none;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:4px 8px;font-size:12px">Copiar medidas aprendidas</button></p></div>
     <label class="ghost" for="vid">Probar con un video de mi mano</label>
     <input id="vid" type="file" accept="video/*" hidden>
     <p class="note" id="fileNote" hidden>Abriste el archivo directo desde la computadora: la cámara de la PC funciona. Para usarlo en el celular hace falta un link https (por ejemplo, subirlo a GitHub Pages).</p>
@@ -2511,7 +2511,7 @@ const LENGTHS = [
   { id: 2, name: 'Larga', ext: 1.15 },
   { id: 3, name: 'Extra larga', ext: 1.8 }
 ];
-const state = { design: DESIGNS[12], shape: 'almond', len: 1, tab: 'art' };
+const state = { design: DESIGNS[12], shape: 'almond', len: 0, tab: 'art' };
 
 /* ───────── Dibujo de la uña (coordenadas locales: u = a lo largo del dedo, v = a lo ancho) ───────── */
 function nailPath(c, w, Lt, sh) {
@@ -2587,8 +2587,12 @@ function fillDesign(c, d, w, Lt, seed, t) {
   }
 }
 
-function drawNail(c, d, shape, w, Lt, seed, t, glossK = 1) {
+function drawNail(c, d, shape, w, Lt, seed, t, glossK = 1, amb = null) {
   const hw = w / 2;
+  if (amb) {   // sombra de contacto: la uña se apoya sobre el dedo, no flota
+    c.save(); c.shadowColor = 'rgba(40,15,10,.34)'; c.shadowBlur = Math.max(2, w * .13); c.shadowOffsetX = 0; c.shadowOffsetY = 0;
+    c.fillStyle = '#000'; nailPath(c, w, Lt, shape); c.fill(); c.restore();
+  }
   nailPath(c, w, Lt, shape);
   c.save(); c.clip();
   fillDesign(c, d, w, Lt, seed, t);
@@ -2609,6 +2613,21 @@ function drawNail(c, d, shape, w, Lt, seed, t, glossK = 1) {
     g.addColorStop(.7, `rgba(255,255,255,${.30 * glossK})`); g.addColorStop(1, 'rgba(255,255,255,0)');
     c.strokeStyle = g; c.lineCap = 'round'; c.lineWidth = Math.max(1.2, w * .075);
     c.beginPath(); c.moveTo(Lt * .16, -w * .27); c.quadraticCurveTo(Lt * .5, -w * .33, Lt * .86, -w * .22); c.stroke();
+  }
+  if (amb) {
+    // la cutícula se funde con el color real de la piel del cliente
+    g = c.createLinearGradient(0, 0, Lt * .16, 0);
+    g.addColorStop(0, `rgba(${amb.r|0},${amb.g|0},${amb.b|0},.55)`); g.addColorStop(1, `rgba(${amb.r|0},${amb.g|0},${amb.b|0},0)`);
+    c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+    // brillo del lado de la luz y borde libre ligeramente más claro (el esmalte es más fino en la punta)
+    g = c.createLinearGradient(Lt * .72, 0, Lt, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, `rgba(255,255,255,${.10 * glossK})`);
+    c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+    // exposición de la escena: en luz baja la uña se oscurece, en luz fuerte gana brillo
+    const k = clamp((amb.lum - 140) / 140, -.6, .6);
+    if (k < 0) { c.fillStyle = `rgba(10,5,5,${-k * .42})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }
+    else if (k > .25) { c.fillStyle = `rgba(255,250,245,${(k - .25) * .14})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }
+    // luz de la escena: lado opuesto a la sombra del dedo un poco más oscuro
   }
   c.restore();
   c.lineJoin = 'round';
@@ -2819,6 +2838,12 @@ const med = a => { const q = a.slice().sort((x, y) => x - y); return q[q.length 
 /* memoria: lo aprendido de las uñas (en unidades de la mano) se guarda en este dispositivo y arranca la siguiente sesión ya ajustado */
 const PKEY = 'unas.prior.v1';
 let PRIOR = null; try { PRIOR = JSON.parse(localStorage.getItem(PKEY) || 'null'); } catch (e) { PRIOR = null; }
+/* medidas compartidas: prior.json vive en el repositorio (solo números normalizados por el tamaño de la mano; sin fotos) */
+if (/^https?:$/.test(location.protocol) && !CFG.eval) fetch('prior.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(j => {
+  if (j && Array.isArray(j.fingers) && !PRIOR) PRIOR = j.fingers;
+}).catch(() => {});
+window.__priorJSON = () => JSON.stringify({ version: 1, note: 'medidas normalizadas por el tamaño de la mano; sin imágenes', fingers: PRIOR || [] });
+window.__nails = () => (tracks[0] && tracks[0].nails || []).map(e => ({ a: e.a, b: e.b, d: e.d, L: e.L, w: e.w, n: e.n }));
 function savePrior(fi, e) {
   try {
     const P = PRIOR || (PRIOR = [null, null, null, null, null]);
@@ -2993,13 +3018,26 @@ function renderHands(t, now) {
       if (o.la != null) { while (an - o.la > Math.PI) an -= 2 * Math.PI; while (an - o.la < -Math.PI) an += 2 * Math.PI; }
       ox = o.x.f(ox, now); oy = o.y.f(oy, now); an = o.a.f(an, now); o.la = an; ang = an; w = o.w.f(w, now); Lnat = o.L.f(Lnat, now);
       const ext = LENGTHS[state.len].ext * w * clamp(g.fs, .3, 1);
+      // color y luz reales de la piel justo detrás de la cutícula (se lee pocas veces por segundo)
+      if (!e.amb || now - (e.ambT || 0) > .25) {
+        e.ambT = now;
+        try {
+          const sx = Math.round(ox - Math.cos(ang) * w * .45), sy = Math.round(oy - Math.sin(ang) * w * .45);
+          if (sx > 1 && sy > 1 && sx < W - 2 && sy < H - 2) {
+            const px = fctx.getImageData(sx - 1, sy - 1, 3, 3).data; let r0 = 0, g0 = 0, b0 = 0;
+            for (let i = 0; i < 9; i++) { r0 += px[i * 4]; g0 += px[i * 4 + 1]; b0 += px[i * 4 + 2]; }
+            r0 /= 9; g0 /= 9; b0 /= 9; const lum0 = .299 * r0 + .587 * g0 + .114 * b0;
+            e.amb = e.amb ? { r: lerp(e.amb.r, r0, .3), g: lerp(e.amb.g, g0, .3), b: lerp(e.amb.b, b0, .3), lum: lerp(e.amb.lum, lum0, .3) } : { r: r0, g: g0, b: b0, lum: lum0 };
+          }
+        } catch (err) { /* sin lectura de píxeles: se dibuja sin ajuste de luz */ }
+      }
       if (CFG.dbg && fi === 2) (window.__nl = window.__nl || []).push([ox, oy, ang, w, Lnat, now]);
       // margen para cubrir toda la uña real (costados y cutícula) y que no asome el borde
       const padW = refined ? 1.07 : 1, back = refined ? .05 * w : 0;
       ctx.save();
       ctx.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); ctx.rotate(ang);
       ctx.globalAlpha = tr.alpha * g.vis;
-      drawNail(ctx, state.design, state.shape, w * padW, Lnat + back + ext, fi + 1, t / 1000);
+      drawNail(ctx, state.design, state.shape, w * padW, Lnat + back + ext, fi + 1, t / 1000, 1, e.amb || null);
       if (window.__mctx) { const m = window.__mctx; m.save(); m.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); m.rotate(ang); nailPath(m, w * padW, Lnat + back + ext, state.shape); m.fillStyle = '#fff'; m.globalAlpha = 1; m.fill(); m.restore(); (window.__fing = window.__fing || {})[fi] = { x: g.tip.x, y: g.tip.y, vis: g.vis * tr.alpha, refined }; }
       ctx.restore();
     });
@@ -3238,7 +3276,7 @@ function bind() {
   // QR para abrir la página en el celular (solo cuando la página está en internet y se ve en computadora)
   const web = /^https?:$/.test(location.protocol);
   const desktop = matchMedia('(pointer:fine)').matches && innerWidth >= 700;
-  if (web && desktop && window.qrcode) {
+  if (web && window.qrcode) {
     try {
       const q = window.qrcode(0, 'M'); q.addData(location.href.split('#')[0]); q.make();
       const n = q.getModuleCount(), cell = Math.floor(112 / (n + 8)) || 1, c = $('qr').getContext('2d');
@@ -3249,6 +3287,11 @@ function bind() {
       $('qrBox').classList.add('on');
     } catch (e) { console.warn('QR', e); }
   }
+  $('btnExport').onclick = async () => {
+    const txt = window.__priorJSON();
+    try { await navigator.clipboard.writeText(txt); toast('Medidas copiadas (solo números, sin fotos)'); }
+    catch (e) { prompt && 0; toast('No pude copiar; abre la consola'); console.log(txt); }
+  };
   if (location.protocol === 'file:') $('fileNote').hidden = false;
 }
 let trackerStarted = false;
