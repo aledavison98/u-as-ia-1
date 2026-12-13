@@ -19,8 +19,8 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 
-#stage{position:fixed;inset:0;display:grid;place-items:center;background:#000}
-#cv{max-width:100%;max-height:100%;width:auto;height:auto;display:block;background:#15121a}
+#stage{position:fixed;inset:0;background:#000}
+#cv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:#15121a}
 #cam{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 
 #top{position:fixed;left:0;right:0;top:0;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;
@@ -139,7 +139,6 @@ label.ghost{display:grid;place-items:center;cursor:pointer;font-size:14px}
 </div>
 <div id="toast" role="status"></div>
 
-<script>
 //---------------------------------------------------------------------
 //
 // QR Code Generator for JavaScript
@@ -2438,7 +2437,6 @@ var qrcode = function() {
     return qrcode;
 }));
 
-</script>
 <script>
 (() => {
 'use strict';
@@ -2450,7 +2448,8 @@ const CFG = {
   book: Q.get('book') || '',
   wa: (Q.get('wa') || '').replace(/\D/g, ''),
   brand: (Q.get('brand') || '').replace('#', ''),
-  demo: Q.has('demo')
+  demo: Q.has('demo'),
+  noise: +(Q.get('noise')||0)
 };
 if (/^[0-9a-f]{6}$/i.test(CFG.brand)) document.documentElement.style.setProperty('--brand', '#' + CFG.brand);
 
@@ -2654,8 +2653,9 @@ async function startCamera() {
   const portrait = innerHeight >= innerWidth;
   const constraints = { audio: false, video: {
     facingMode: { ideal: facing },
-    width: { ideal: portrait ? 720 : 1280 }, height: { ideal: portrait ? 1280 : 720 },
-    frameRate: { ideal: 30 } } };
+    width: { ideal: portrait ? 1080 : 1920 }, height: { ideal: portrait ? 1920 : 1080 },
+    aspectRatio: { ideal: portrait ? 9 / 16 : 16 / 9 },
+    frameRate: { ideal: 60, min: 24 } } };
   stream = await navigator.mediaDevices.getUserMedia(constraints);
   cam.srcObject = stream;
   await cam.play();
@@ -2666,7 +2666,7 @@ async function startCamera() {
 }
 function sizeCanvas() {
   W = cam.videoWidth; H = cam.videoHeight;
-  const k = Math.min(1, 1280 / Math.max(W, H));
+  const k = Math.min(1, 1600 / Math.max(W, H));
   cv.width = Math.round(W * k); cv.height = Math.round(H * k); W = cv.width; H = cv.height;
 }
 async function startFromVideo(file) {
@@ -2698,9 +2698,36 @@ function chirality(lm) {
 }
 const labelOf = tr => tr.pLeft > .5 ? 'Left' : 'Right';
 
+/* Suavizado en el marco de la mano: se separa el movimiento de la mano entera (rápido, casi sin retraso)
+   del movimiento de cada punto respecto a la mano (filtro más fuerte). Así las uñas no tiemblan
+   y siguen la mano sin quedarse atrás. */
+const FP = Object.assign({ lm: .85, lb: 4.5 }, window.__fp || {});
 function newTrack(label) {
-  return { pLeft: label === 'Left' ? 1 : 0, f: Array.from({ length: 21 }, () => [new OneEuro(), new OneEuro()]),
+  const mk = (a, b) => [new OneEuro(a, b), new OneEuro(a, b)];
+  return { pLeft: label === 'Left' ? 1 : 0,
+    fO: mk(2.2, .04), fTh: new OneEuro(2.2, 1.2), fS: new OneEuro(.9, .003), th: null,
+    f: Array.from({ length: 21 }, () => [new OneEuro(), new OneEuro()]),
     p: Array.from({ length: 21 }, () => ({ x: 0, y: 0, z: 0 })), sgn: 0, frames: 0, seen: 0, alpha: 0, wx: 0, wy: 0 };
+}
+function smoothLandmarks(tr, lm, now) {
+  const X = [], Y = [];
+  for (let k = 0; k < 21; k++) { X[k] = (mirror ? 1 - lm[k].x : lm[k].x) * W; Y[k] = lm[k].y * H; }
+  let ox = 0, oy = 0; for (const k of [0, 5, 9, 13, 17]) { ox += X[k]; oy += Y[k]; } ox /= 5; oy /= 5;
+  const S0 = Math.max(8, Math.hypot(X[9] - X[0], Y[9] - Y[0]));
+  let th = Math.atan2(Y[9] - Y[0], X[9] - X[0]);
+  if (tr.th != null) { while (th - tr.th > Math.PI) th -= 2 * Math.PI; while (th - tr.th < -Math.PI) th += 2 * Math.PI; }
+  const c0 = Math.cos(th), s0 = Math.sin(th);
+  const fx = tr.fO[0].f(ox, now), fy = tr.fO[1].f(oy, now), fth = tr.fTh.f(th, now), fS = tr.fS.f(S0, now);
+  tr.th = fth;
+  const c1 = Math.cos(fth), s1 = Math.sin(fth);
+  for (let k = 0; k < 21; k++) {
+    const dx = X[k] - ox, dy = Y[k] - oy;
+    const u = (dx * c0 + dy * s0) / S0, v = (-dx * s0 + dy * c0) / S0;
+    const fu = tr.f[k][0].f(u, now), fv = tr.f[k][1].f(v, now);
+    tr.p[k].x = fx + fS * (fu * c1 - fv * s1);
+    tr.p[k].y = fy + fS * (fu * s1 + fv * c1);
+    tr.p[k].z = lerp(tr.p[k].z, lm[k].z, tr.frames <= 1 ? 1 : .35);
+  }
 }
 
 function updateTracks(dets, now) {
@@ -2778,7 +2805,7 @@ const DEMO_HAND = [
   [.645,.65],[.685,.55],[.705,.48],[.72,.42]
 ];
 const BONES = [[0,1,2,3,4],[0,5,6,7,8],[0,9,10,11,12],[0,13,14,15,16],[0,17,18,19,20]];
-function demoLandmarks(now) {
+function demoLandmarks(now, clean) {
   const ang = .10 * Math.sin(now * .9), sc = 1 + .04 * Math.sin(now * .6);
   const cx = .5, cy = .86;
   return DEMO_HAND.map(([x, y], i) => {
@@ -2786,6 +2813,7 @@ function demoLandmarks(now) {
     const rx = dx * Math.cos(ang) - dy * Math.sin(ang), ry = dx * Math.sin(ang) + dy * Math.cos(ang);
     let nx = cx + rx, ny = cy + ry;
     if (window.__demoPalm) nx = 1 - nx;
+    if (CFG.noise && !clean) { nx += (Math.random() + Math.random() + Math.random() - 1.5) * 2 * CFG.noise; ny += (Math.random() + Math.random() + Math.random() - 1.5) * 2 * CFG.noise; }
     return { x: nx, y: ny, z: -.002 * i };
   });
 }
@@ -2814,6 +2842,7 @@ function frame(ts) {
     const lm = demoLandmarks(now);
     drawDemoBackdrop(lm);
     updateTracks([{ lm, label: 'Right' }], now);
+    if (CFG.noise && tracks[0]) { const c = demoLandmarks(now, true)[8], q = tracks[0].p[8]; const e = Math.hypot(q.x - c.x * W, q.y - c.y * H); (window.__errs = window.__errs || []).push(e); window.__bf = window.__bf || [new OneEuro(1.2,.012), new OneEuro(1.2,.012)]; const raw = lm[8]; const bx = window.__bf[0].f(raw.x * W, now), by = window.__bf[1].f(raw.y * H, now); (window.__berrs = window.__berrs || []).push(Math.hypot(bx - c.x * W, by - c.y * H)); (window.__rerrs = window.__rerrs || []).push(Math.hypot(raw.x * W - c.x * W, raw.y * H - c.y * H)); }
     renderHands(ts, now);
     updateStatus(now);
     return;
