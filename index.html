@@ -20,7 +20,8 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 
 #stage{position:fixed;inset:0;background:#000}
-#cv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:#15121a}
+#cv{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;background:#000}
+#cv.fill{object-fit:cover}
 #cam{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 
 #top{position:fixed;left:0;right:0;top:0;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;
@@ -96,6 +97,7 @@ label.ghost{display:grid;place-items:center;cursor:pointer;font-size:14px}
   <div id="salon"></div>
   <div id="status"><i></i><span id="stxt">Listo para empezar</span></div>
   <button class="tbtn" id="btnCal" title="Volver a calibrar" aria-label="Volver a calibrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
+  <button class="tbtn" id="btnFit" title="Ajustar pantalla" aria-label="Ajustar pantalla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
   <button class="tbtn" id="btnFlip" title="Cambiar cámara" aria-label="Cambiar cámara"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><path d="M9.5 13.5a2.5 2.5 0 0 1 5 0"/><path d="M14.5 13.5 13 12M14.5 13.5 16 12"/></svg></button>
 </header>
 
@@ -2653,11 +2655,12 @@ async function startCamera() {
   const portrait = innerHeight >= innerWidth;
   const constraints = { audio: false, video: {
     facingMode: { ideal: facing },
-    width: { ideal: portrait ? 1080 : 1920 }, height: { ideal: portrait ? 1920 : 1080 },
-    aspectRatio: { ideal: portrait ? 9 / 16 : 16 / 9 },
+    width: { ideal: portrait ? 1080 : 1920 }, height: { ideal: portrait ? 1440 : 1080 },
+    aspectRatio: { ideal: portrait ? 3 / 4 : 16 / 9 },
     frameRate: { ideal: 60, min: 24 } } };
   stream = await navigator.mediaDevices.getUserMedia(constraints);
   cam.srcObject = stream;
+  try { await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom: 1 }] }); } catch (e) {}
   await cam.play();
   await new Promise(r => { if (cam.videoWidth) r(); else cam.onloadedmetadata = () => r(); });
   sizeCanvas();
@@ -2967,6 +2970,7 @@ function bind() {
   $('book').onclick = book; $('bookRv').onclick = book;
   $('rec').onclick = () => (rec && rec.state === 'recording') ? stopRec() : startRec();
   $('again').onclick = () => { $('review').hidden = true; $('rv').pause(); };
+  $('btnFit').onclick = () => { const f = cv.classList.toggle('fill'); toast(f ? 'Pantalla llena (recorta los bordes)' : 'Cámara completa, sin zoom'); };
   $('btnCal').onclick = () => { calib = { Left: null, Right: null }; tracks = []; toast('Muestra el dorso de tu mano'); };
   $('btnFlip').onclick = async () => {
     if (CFG.demo) { mirror = !mirror; return; }
