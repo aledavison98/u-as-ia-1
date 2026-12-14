@@ -29,6 +29,9 @@ button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
   background:linear-gradient(#000a,#0000);z-index:5}
 #salon{flex:1;min-width:0;font-weight:650;letter-spacing:.01em;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #status{order:3;flex-basis:100%;min-width:0;font-size:13px;color:#e4dde8;display:flex;align-items:center;gap:8px;text-shadow:0 1px 6px #000a}
+#rec{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 62px);z-index:30;display:none;align-items:center;gap:8px;padding:6px 12px;border-radius:99px;background:#000b;color:#fff;font:600 13px system-ui;border:1px solid #ff4d6d}
+#rec.on{display:flex}#rec i{width:10px;height:10px;border-radius:50%;background:#ff3355;animation:rp 1s infinite}@keyframes rp{50%{opacity:.25}}
+#btnLog.on{background:#ff3355;color:#fff}
 #status i{width:8px;height:8px;border-radius:50%;background:var(--warn);flex:none}
 #status.ok i{background:var(--ok)}
 #status span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -95,9 +98,10 @@ label.ghost{display:grid;place-items:center;cursor:pointer;font-size:14px}
 
 <header id="top">
   <div id="salon"></div>
+  <div id="rec" aria-live="polite"><i></i><span id="recT">REC 0:00</span></div>
   <div id="status"><i></i><span id="stxt">Listo para empezar</span></div>
   <button class="tbtn" id="btnCal" title="Volver a calibrar" aria-label="Volver a calibrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
-  <button class="tbtn" id="btnLog" title="Guardar registro de movimiento (solo números)" aria-label="Guardar registro de movimiento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg></button>
+  <button class="tbtn" id="btnLog" title="Grabar: video limpio + movimiento (solo en tu teléfono)" aria-label="Grabar datos"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6"/></svg></button>
   <button class="tbtn" id="btnFit" title="Ajustar pantalla" aria-label="Ajustar pantalla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
   <button class="tbtn" id="btnFlip" title="Cambiar cámara" aria-label="Cambiar cámara"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><path d="M9.5 13.5a2.5 2.5 0 0 1 5 0"/><path d="M14.5 13.5 13 12M14.5 13.5 16 12"/></svg></button>
 </header>
@@ -2624,6 +2628,15 @@ function drawNail(c, d, shape, w, Lt, seed, t, glossK = 1, amb = null) {
     g = c.createLinearGradient(Lt * .72, 0, Lt, 0);
     g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, `rgba(255,255,255,${.10 * glossK})`);
     c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+    // color del ambiente: el esmalte toma un poco del color de la luz de la habitación
+    c.fillStyle = `rgba(${amb.r|0},${amb.g|0},${amb.b|0},.09)`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+    // reflejo de ventana: banda ancha y suave que se desliza con el giro de la mano
+    g = c.createLinearGradient(Lt * .1, -hw + gsh * 2.5, Lt * .55, hw + gsh * 2.5);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.42, `rgba(255,255,255,${.10 * glossK})`); g.addColorStop(.5, `rgba(255,255,255,${.17 * glossK})`); g.addColorStop(.58, `rgba(255,255,255,${.10 * glossK})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+    // grosor del gel: borde interior translúcido y luz fina en el filo
+    nailPath(c, w, Lt, shape); c.lineJoin = 'round'; c.strokeStyle = 'rgba(255,255,255,.13)'; c.lineWidth = Math.max(1.5, w * .09); c.stroke();
+    c.strokeStyle = 'rgba(0,0,0,.10)'; c.lineWidth = Math.max(1, w * .03); c.stroke();
     // exposición de la escena: en luz baja la uña se oscurece, en luz fuerte gana brillo
     const k = clamp((amb.lum - 140) / 140, -.6, .6);
     if (k < 0) { c.fillStyle = `rgba(10,5,5,${-k * .42})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }
@@ -2632,7 +2645,7 @@ function drawNail(c, d, shape, w, Lt, seed, t, glossK = 1, amb = null) {
   }
   c.restore();
   c.lineJoin = 'round';
-  c.strokeStyle = 'rgba(0,0,0,.16)'; c.lineWidth = Math.max(1, w * .035); c.stroke();
+  c.strokeStyle = amb ? 'rgba(0,0,0,.07)' : 'rgba(0,0,0,.16)'; c.lineWidth = Math.max(1, w * .035); c.stroke();
 }
 
 /* ───────── Filtro One-Euro (suaviza el temblor sin retrasar el movimiento) ───────── */
@@ -3065,12 +3078,12 @@ function renderHands(t, now) {
   }
   ctx.globalAlpha = 1;
   // registro numérico (10 por segundo, máx. ~2.5 min): posiciones normalizadas, no imágenes
-  if (now - (window.__logT || 0) > .1 && tracks.length) {
+  if (window.__recOn && now - (window.__logT || 0) > .1 && tracks.length) {
     window.__logT = now; const L = window.__LOG || (window.__LOG = []);
     L.push({ t: +now.toFixed(2), hands: tracks.filter(tr => now - tr.seen < .2).map(tr => ({ lab: labelOf(tr), back: isBack(tr), S: +tr.S.toFixed(1), gy: tr.gy ? [tr.gy.nx, tr.gy.ny, tr.gy.nz].map(v => +v.toFixed(2)) : null,
       lm: tr.p.map(q => [+(q.x / W).toFixed(3), +(q.y / H).toFixed(3), +q.z.toFixed(3)]),
       nails: (tr.nails || []).map(e => e && e.dr ? e.dr : null) })) });
-    if (L.length > 1500) L.shift();
+    if (L.length > 9000) L.shift();
   }
 }
 
@@ -3270,9 +3283,35 @@ function bind() {
   $('book').onclick = book; $('bookRv').onclick = book;
   $('rec').onclick = () => (rec && rec.state === 'recording') ? stopRec() : startRec();
   $('again').onclick = () => { $('review').hidden = true; $('rv').pause(); };
+  /* Grabación: mientras está encendida se guarda (1) el video limpio de la cámara, sin uñas dibujadas, y (2) los números del movimiento.
+     Todo queda en tu teléfono; al parar se descargan dos archivos que tú decides si subes. */
+  let rec = null;
+  const dl = (blob, name) => { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 8000); };
   $('btnLog').onclick = () => {
-    const txt = JSON.stringify({ version: 1, note: 'registro numérico de movimiento; sin imágenes', W, H, cam: facing, ua: navigator.userAgent.slice(0, 80), frames: window.__LOG || [] });
-    try { const u = URL.createObjectURL(new Blob([txt], { type: 'application/json' })), a = document.createElement('a'); a.href = u; a.download = 'registro-unas-' + Date.now() + '.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); toast('Registro guardado (' + (window.__LOG || []).length + ' muestras, solo números)'); } catch (e) { toast('No pude guardar el registro'); }
+    if (!rec) {
+      if (!running) { toast('Primero abre la cámara'); return; }
+      window.__LOG = []; window.__logT = 0; window.__recOn = true;
+      rec = { t0: performance.now(), chunks: [], mr: null, timer: null, ext: 'webm' };
+      try {
+        const st = fc.captureStream(30), mt = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
+        if (mt) { rec.ext = mt.startsWith('video/mp4') ? 'mp4' : 'webm'; rec.mr = new MediaRecorder(st, { mimeType: mt, videoBitsPerSecond: 3e6 }); rec.mr.ondataavailable = ev => ev.data.size && rec.chunks.push(ev.data); rec.mr.start(1000); }
+      } catch (err) { rec.mr = null; }
+      $('btnLog').classList.add('on'); $('rec').classList.add('on');
+      rec.timer = setInterval(() => { const sec = ((performance.now() - rec.t0) / 1000) | 0; $('recT').textContent = 'REC ' + ((sec / 60) | 0) + ':' + String(sec % 60).padStart(2, '0') + (rec.mr ? ' · video + movimiento' : ' · movimiento'); }, 250);
+      toast('Grabando. Toca el círculo de nuevo para parar y guardar.');
+    } else {
+      const r = rec; rec = null; window.__recOn = false; clearInterval(r.timer);
+      $('btnLog').classList.remove('on'); $('rec').classList.remove('on');
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+      const saveAll = () => {
+        try {
+          dl(new Blob([JSON.stringify({ version: 1, note: 'registro numérico de movimiento; sin imágenes', W, H, cam: facing, ua: navigator.userAgent.slice(0, 80), frames: window.__LOG || [] })], { type: 'application/json' }), 'movimiento-' + stamp + '.json');
+          if (r.chunks.length) setTimeout(() => dl(new Blob(r.chunks, { type: r.mr.mimeType || 'video/webm' }), 'video-limpio-' + stamp + '.' + r.ext), 600);
+          toast('Guardado: ' + (window.__LOG || []).length + ' muestras' + (r.chunks.length ? ' + video limpio' : ''));
+        } catch (err) { toast('No pude guardar la grabación'); }
+      };
+      if (r.mr && r.mr.state !== 'inactive') { r.mr.onstop = saveAll; r.mr.stop(); } else saveAll();
+    }
   };
   $('btnFit').onclick = () => { const f = cv.classList.toggle('fill'); toast(f ? 'Pantalla llena (recorta los bordes)' : 'Cámara completa, sin zoom'); };
   $('btnCal').onclick = () => { calib = { Left: null, Right: null }; tracks = []; toast('Muestra el dorso de tu mano'); };
