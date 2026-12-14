@@ -120,7 +120,7 @@ label.ghost{display:grid;place-items:center;cursor:pointer;font-size:14px}
       <li>Mueve la mano y cambia de diseño.</li>
     </ol>
     <button class="big" id="go">Activar cámara</button>
-    <div id="qrBox"><canvas id="qr" width="112" height="112" aria-label="Código QR para abrir esta página en tu celular"></canvas><p><b>Comparte este probador</b><br>Escanea el código con la cámara de otro teléfono y se abre aquí mismo.<br><button id="btnExport" type="button" style="margin-top:6px;background:none;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:4px 8px;font-size:12px">Copiar medidas aprendidas</button></p></div>
+    <div id="qrBox"><canvas id="qr" width="112" height="112" aria-label="Código QR para abrir esta página en tu celular"></canvas><p><b>Comparte este probador</b><br>Escanea el código con la cámara de otro teléfono y se abre aquí mismo.<br><button id="btnExport" type="button" style="margin-top:6px;background:none;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:4px 8px;font-size:12px">Guardar medidas aprendidas</button></p></div>
     <label class="ghost" for="vid">Probar con un video de mi mano</label>
     <input id="vid" type="file" accept="video/*" hidden>
     <p class="note" id="fileNote" hidden>Abriste el archivo directo desde la computadora: la cámara de la PC funciona. Para usarlo en el celular hace falta un link https (por ejemplo, subirlo a GitHub Pages).</p>
@@ -2453,7 +2453,7 @@ const CFG = {
   demo: Q.has('demo'),
   noise: +(Q.get('noise')||0), sim: Q.has('sim'), clip: Q.get('clip') || '', eval: Q.has('eval'),
   still: Q.get('still') || '', lmj: Q.get('lmj') || '', dbg: Q.has('debug'),
-  model: Q.get('model') || 'nail_seg.onnx'
+  model: Q.get('model') || 'nail_seg_v2.onnx'
 };
 if (/^[0-9a-f]{6}$/i.test(CFG.brand)) document.documentElement.style.setProperty('--brand', '#' + CFG.brand);
 
@@ -2588,7 +2588,7 @@ function fillDesign(c, d, w, Lt, seed, t) {
 }
 
 function drawNail(c, d, shape, w, Lt, seed, t, glossK = 1, amb = null) {
-  const hw = w / 2;
+  const hw = w / 2, gsh = amb && amb.gs ? amb.gs * w * .16 : 0;
   if (amb) {   // sombra de contacto: la uña se apoya sobre el dedo, no flota
     c.save(); c.shadowColor = 'rgba(40,15,10,.34)'; c.shadowBlur = Math.max(2, w * .13); c.shadowOffsetX = 0; c.shadowOffsetY = 0;
     c.fillStyle = '#000'; nailPath(c, w, Lt, shape); c.fill(); c.restore();
@@ -2604,7 +2604,7 @@ function drawNail(c, d, shape, w, Lt, seed, t, glossK = 1, amb = null) {
   g.addColorStop(0, 'rgba(0,0,0,.20)'); g.addColorStop(.28, 'rgba(0,0,0,0)'); g.addColorStop(.72, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.22)');
   c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
   if (d.gloss !== 0) {
-    g = c.createRadialGradient(Lt * .32, -w * .2, 0, Lt * .32, -w * .2, w * .8);
+    g = c.createRadialGradient(Lt * .32, -w * .2 + gsh, 0, Lt * .32, -w * .2 + gsh, w * .8);
     g.addColorStop(0, `rgba(255,255,255,${.55 * glossK})`); g.addColorStop(.5, `rgba(255,255,255,${.12 * glossK})`); g.addColorStop(1, 'rgba(255,255,255,0)');
     c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
     // reflejo largo y suave sobre el costado izquierdo de la uña
@@ -2612,7 +2612,7 @@ function drawNail(c, d, shape, w, Lt, seed, t, glossK = 1, amb = null) {
     g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.35, `rgba(255,255,255,${.55 * glossK})`);
     g.addColorStop(.7, `rgba(255,255,255,${.30 * glossK})`); g.addColorStop(1, 'rgba(255,255,255,0)');
     c.strokeStyle = g; c.lineCap = 'round'; c.lineWidth = Math.max(1.2, w * .075);
-    c.beginPath(); c.moveTo(Lt * .16, -w * .27); c.quadraticCurveTo(Lt * .5, -w * .33, Lt * .86, -w * .22); c.stroke();
+    c.beginPath(); c.moveTo(Lt * .16, -w * .27 + gsh); c.quadraticCurveTo(Lt * .5, -w * .33 + gsh, Lt * .86, -w * .22 + gsh); c.stroke();
   }
   if (amb) {
     // la cutícula se funde con el color real de la piel del cliente
@@ -2627,7 +2627,7 @@ function drawNail(c, d, shape, w, Lt, seed, t, glossK = 1, amb = null) {
     const k = clamp((amb.lum - 140) / 140, -.6, .6);
     if (k < 0) { c.fillStyle = `rgba(10,5,5,${-k * .42})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }
     else if (k > .25) { c.fillStyle = `rgba(255,250,245,${(k - .25) * .14})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }
-    // luz de la escena: lado opuesto a la sombra del dedo un poco más oscuro
+    if (amb.tl > .15) { c.fillStyle = `rgba(10,5,5,${Math.min(.3, (amb.tl - .15) * .5)})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }   // mano muy inclinada: la uña recibe menos luz
   }
   c.restore();
   c.lineJoin = 'round';
@@ -2948,7 +2948,10 @@ async function segOne(tr, fi, g, now) {
   SEG.ms = SEG.ms ? lerp(SEG.ms, performance.now() - t0, .2) : performance.now() - t0;
   const prob = out.probabilities.data;
   if (CFG.dbg) { (window.__segs = window.__segs || {})[fi] = { crop: crop.toDataURL(), prob: Array.from(prob).map(v => Math.round(v * 255)) }; }
-  const r = analyzeMask(prob, im); if (!r) return;
+  const r = analyzeMask(prob, im);
+  tr.nails = tr.nails || FINGERS.map(newEst);
+  { const e0 = tr.nails[fi]; e0.pres = lerp(e0.pres == null ? .7 : e0.pres, r ? 1 : 0, r ? .4 : .3); }   // ¿el modelo ve una uña aquí? (tapada por otra mano, dedo doblado hacia la palma…)
+  if (!r) return;
   const k = Sz / 128, F = FINGERS[fi];
   const w = r.ww * k, Ln = r.lenX * k;
   if (w / (F.wk * g.S) < .55 || w / (F.wk * g.S) > 1.8 || Ln / g.Lb < .4 || Ln / g.Lb > 2.6) return;   // medida absurda: se ignora
@@ -2985,6 +2988,16 @@ async function segLoop() {
   }
 }
 
+/* Giroscopio virtual: orientación 3D de la mano (normal de la palma) a partir de los puntos 0, 5 y 17.
+   Con ella el brillo de cada uña se desplaza al girar la mano y la uña se oscurece al inclinarse, como un esmalte real. */
+function handGyro(tr) {
+  const P = tr.p, k = W, ux = P[5].x - P[0].x, uy = P[5].y - P[0].y, uz = (P[5].z - P[0].z) * k, vx = P[17].x - P[0].x, vy = P[17].y - P[0].y, vz = (P[17].z - P[0].z) * k;
+  let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const m = Math.hypot(nx, ny, nz) || 1; nx /= m; ny /= m; nz /= m;
+  const sg = Math.sign(nz) || 1;      // que apunte hacia la cámara
+  const g = tr.gy || (tr.gy = { nx: 0, ny: 0, nz: 1 });
+  g.nx = lerp(g.nx, nx * sg, .2); g.ny = lerp(g.ny, ny * sg, .2); g.nz = lerp(g.nz, Math.abs(nz), .2);
+  return g;
+}
 /* ───────── Render ───────── */
 function renderHands(t, now) {
   for (const tr of tracks) {
@@ -2994,6 +3007,7 @@ function renderHands(t, now) {
     tr.alpha = lerp(tr.alpha, target, target > tr.alpha ? .25 : .18);
     if (tr.alpha < .02) continue;
     tr.nails = tr.nails || FINGERS.map(newEst);
+    const gy = handGyro(tr);
     FINGERS.forEach((F, fi) => {
       const e = tr.nails[fi];
       const g = fingerFrame(tr, F, e); if (!g || g.vis <= .02) return;
@@ -3036,8 +3050,9 @@ function renderHands(t, now) {
       const padW = refined ? 1.07 : 1, back = refined ? .05 * w : 0;
       ctx.save();
       ctx.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); ctx.rotate(ang);
-      ctx.globalAlpha = tr.alpha * g.vis;
-      drawNail(ctx, state.design, state.shape, w * padW, Lnat + back + ext, fi + 1, t / 1000, 1, e.amb || null);
+      const pr = e.pres == null ? 1 : e.pres, pk = clamp((pr - .2) / .4, 0, 1);
+      ctx.globalAlpha = tr.alpha * g.vis * pk;
+      drawNail(ctx, state.design, state.shape, w * padW, Lnat + back + ext, fi + 1, t / 1000, 1, e.amb ? Object.assign(e.amb, { gs: clamp(-gy.nx * Math.sin(ang) + gy.ny * Math.cos(ang), -1, 1), tl: clamp(1 - gy.nz, 0, 1) }) : null);
       if (window.__mctx) { const m = window.__mctx; m.save(); m.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); m.rotate(ang); nailPath(m, w * padW, Lnat + back + ext, state.shape); m.fillStyle = '#fff'; m.globalAlpha = 1; m.fill(); m.restore(); (window.__fing = window.__fing || {})[fi] = { x: g.tip.x, y: g.tip.y, vis: g.vis * tr.alpha, refined }; }
       ctx.restore();
     });
@@ -3289,8 +3304,10 @@ function bind() {
   }
   $('btnExport').onclick = async () => {
     const txt = window.__priorJSON();
-    try { await navigator.clipboard.writeText(txt); toast('Medidas copiadas (solo números, sin fotos)'); }
-    catch (e) { prompt && 0; toast('No pude copiar; abre la consola'); console.log(txt); }
+    let ok = false;
+    try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) { /* se intenta el archivo */ }
+    try { const u = URL.createObjectURL(new Blob([txt], { type: 'application/json' })), a = document.createElement('a'); a.href = u; a.download = 'medidas-unas-' + Date.now() + '.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); ok = true; } catch (e) { /* sin descarga */ }
+    toast(ok ? 'Medidas guardadas (solo números, sin fotos)' : 'No pude guardar las medidas');
   };
   if (location.protocol === 'file:') $('fileNote').hidden = false;
 }

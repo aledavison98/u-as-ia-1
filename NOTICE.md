@@ -10,3 +10,4 @@
 - MediaPipe Tasks Vision (Google), licencia Apache 2.0, y su modelo `hand_landmarker`.
 - ONNX Runtime Web (Microsoft), licencia MIT.
 - qrcode-generator (Kazuhiko Arase), licencia MIT (incluida dentro de `index.html`).
+- nail_seg_v2.onnx: afinado a partir del modelo MIT original con medidas/recortes de videos propios (sin guardar imágenes en este repositorio).
