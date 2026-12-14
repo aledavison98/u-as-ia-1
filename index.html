@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0e0c11">
+<link rel="icon" href="data:,">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -38,6 +39,8 @@ button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 .tbtn{width:40px;height:40px;border-radius:50%;background:var(--glass);border:1px solid var(--line);display:grid;place-items:center;flex:none;
   backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .tbtn svg{width:20px;height:20px}
+.tbtn[hidden]{display:none}
+#rec.warm b{animation:rp 1s infinite}
 
 #panel{position:fixed;left:0;right:0;bottom:0;z-index:5;
   padding:8px 0 calc(var(--sab) + 10px);
@@ -87,7 +90,7 @@ label.ghost{display:grid;place-items:center;cursor:pointer;font-size:14px}
 #review .row button{height:46px;padding:0 18px;border-radius:14px;background:var(--brand);color:#fff;font-weight:650}
 #review .row button.alt{background:#ffffff18}
 
-#toast{position:fixed;left:50%;transform:translate(-50%,10px);bottom:calc(var(--sab) + 170px);z-index:40;background:#000c;color:#fff;
+#toast{position:fixed;left:50%;transform:translate(-50%,-10px);top:calc(var(--sat) + 96px);z-index:40;background:#000c;color:#fff;
   padding:10px 16px;border-radius:12px;font-size:13.5px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:86vw;text-align:center}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 @media (min-width:900px){#panel{left:50%;right:auto;transform:translateX(-50%);width:640px;border-radius:20px 20px 0 0}}
@@ -99,6 +102,7 @@ label.ghost{display:grid;place-items:center;cursor:pointer;font-size:14px}
 <header id="top">
   <div id="salon"></div>
   <div id="status"><i></i><span id="stxt">Ready when you are</span></div>
+  <button class="tbtn" id="btnLive" hidden title="Back to live camera" aria-label="Back to live camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg></button>
   <button class="tbtn" id="btnCal" title="Reset hand detection" aria-label="Reset hand detection"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
   <button class="tbtn" id="btnRecV" title="Record clean video + motion data (for training)" aria-label="Record clean video and motion data"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/></svg></button>
   <button class="tbtn" id="btnLog" title="Record motion numbers only (no video)" aria-label="Record motion numbers only"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6"/></svg></button>
@@ -110,7 +114,7 @@ label.ghost{display:grid;place-items:center;cursor:pointer;font-size:14px}
   <div id="chips"></div>
   <div id="actions">
     <button id="shot" aria-label="Take a photo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
-    <button id="rec" aria-label="Record a 15-second video"><b></b><svg viewBox="0 0 68 68"><circle cx="34" cy="34" r="34"/></svg></button>
+    <button id="rec" aria-label="Scan my hand" title="Scan my hand (8 s), then try designs on the recording"><b></b><svg viewBox="0 0 68 68"><circle cx="34" cy="34" r="34"/></svg></button>
     <button id="book">Book this design</button>
   </div>
 </section>
@@ -146,6 +150,7 @@ label.ghost{display:grid;place-items:center;cursor:pointer;font-size:14px}
 </div>
 <div id="toast" role="status"></div>
 
+<script>
 //---------------------------------------------------------------------
 //
 // QR Code Generator for JavaScript
@@ -2444,6 +2449,7 @@ var qrcode = function() {
     return qrcode;
 }));
 
+</script>
 <script>
 (() => {
 'use strict';
@@ -2516,7 +2522,8 @@ const LENGTHS = [
   { id: 2, name: 'Long', ext: 1.15 },
   { id: 3, name: 'Extra long', ext: 1.8 }
 ];
-const state = { design: DESIGNS[12], shape: 'almond', len: 0, tab: 'art' };
+const WIDTHS = [{ id: 0, name: 'Slim', k: .88 }, { id: 1, name: 'Standard', k: 1 }, { id: 2, name: 'Wide', k: 1.12 }];
+const state = { design: DESIGNS[12], shape: 'almond', len: 0, wid: 1, tab: 'art' };
 
 /* ───────── Dibujo de la uña (coordenadas locales: u = a lo largo del dedo, v = a lo ancho) ───────── */
 function nailPath(c, w, Lt, sh) {
@@ -2593,7 +2600,7 @@ function fillDesign(c, d, w, Lt, seed, t) {
 }
 
 function drawNail(c, d, shape, w, Lt, seed, t, glossK = 1, amb = null) {
-  const hw = w / 2, gsh = amb && amb.gs ? amb.gs * w * .16 : 0;
+  const hw = w / 2, gsh = amb && amb.gs ? amb.gs * w * .24 : 0;
   if (amb) {   // sombra de contacto: la uña se apoya sobre el dedo, no flota
     c.save(); c.shadowColor = 'rgba(40,15,10,.16)'; c.shadowBlur = Math.max(1.5, w * .07); c.shadowOffsetX = 0; c.shadowOffsetY = 0;
     c.fillStyle = '#000'; nailPath(c, w, Lt, shape); c.fill(); c.restore();
@@ -3026,7 +3033,7 @@ function renderHands(t, now) {
     tr.nails = tr.nails || FINGERS.map(newEst);
     const gy = handGyro(tr);
     FINGERS.forEach((F, fi) => {
-      const e = tr.nails[fi];
+      const e = tr.nails[fi]; e.rr = null;
       const g = fingerFrame(tr, F, e); if (!g || g.vis <= .02) return;
       const refined = e.n >= 2;
       if (!(FORCE_BACK() || isBack(tr)) && !(refined && (e.pres || 0) > .6)) return;   // mano de palma: solo se dibuja donde el modelo realmente ve una uña (puño, dedos doblados)
@@ -3066,12 +3073,13 @@ function renderHands(t, now) {
       if (CFG.dbg && fi === 2) (window.__nl = window.__nl || []).push([ox, oy, ang, w, Lnat, now]);
       // margen para cubrir toda la uña real (costados y cutícula) y que no asome el borde
       const padW = refined ? 1.07 : 1, back = refined ? .05 * w : 0;
+      e.rr = { ox, oy, ang, w, Lb: Lnat + back, pres: e.pres == null ? 1 : e.pres, vis: g.vis, fs: g.fs, back, refined, amb: e.amb ? { r: e.amb.r, g: e.amb.g, b: e.amb.b, lum: e.amb.lum } : null };
       e.dr = [+ox.toFixed(1), +oy.toFixed(1), +ang.toFixed(3), +w.toFixed(1), +(Lnat + back + ext).toFixed(1), +(e.pres == null ? 1 : e.pres).toFixed(2)];
       ctx.save();
       ctx.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); ctx.rotate(ang);
       const pr = e.pres == null ? 1 : e.pres, pk = clamp((pr - .2) / .4, 0, 1);
       ctx.globalAlpha = tr.alpha * g.vis * pk;
-      drawNail(ctx, state.design, state.shape, w * padW * (fi === 4 ? .97 : 1), (Lnat + back + ext) * (fi === 4 ? .97 : 1), fi + 1, t / 1000, 1, e.amb ? Object.assign(e.amb, { gs: clamp(-gy.nx * Math.sin(ang) + gy.ny * Math.cos(ang), -1, 1), tl: clamp(1 - gy.nz, 0, 1) }) : null);
+      drawNail(ctx, state.design, state.shape, w * padW * WIDTHS[state.wid].k * (fi === 4 ? .97 : 1), (Lnat + back + ext) * (fi === 4 ? .97 : 1), fi + 1, t / 1000, 1, e.amb ? Object.assign(e.amb, { gs: clamp(-gy.nx * Math.sin(ang) + gy.ny * Math.cos(ang), -1, 1), tl: clamp(1 - gy.nz, 0, 1) }) : null);
       if (window.__mctx) { const m = window.__mctx; m.save(); m.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); m.rotate(ang); nailPath(m, w * padW, Lnat + back + ext, state.shape); m.fillStyle = '#fff'; m.globalAlpha = 1; m.fill(); m.restore(); (window.__fing = window.__fing || {})[fi] = { x: g.tip.x, y: g.tip.y, vis: g.vis * tr.alpha, refined, ox, oy, ang, w, L: Lnat + back + ext, th: g.th, ed: e.d, ea: e.a, eb: e.b, pres: e.pres, n: e.n }; }
       ctx.restore();
     });
@@ -3141,6 +3149,7 @@ function frame(ts) {
   requestAnimationFrame(frame);
   if (!running || CFG.eval) return;
   const now = ts / 1000;
+  if (scan.phase === 'replay') { replayTick(ts); return; }
   if (CFG.still) {
     if (!STILL.img) return;
     const T = simT(now);
@@ -3176,7 +3185,8 @@ function frame(ts) {
     } catch (e) { console.warn('detect', e); }
   }
   renderHands(ts, now);
-  updateStatus(now);
+  scanTick(now);
+  if (scan.phase === 'idle') updateStatus(now);
 }
 let lastStatus = '';
 const lum = { v: 128, t: 0, c: null };
@@ -3211,7 +3221,7 @@ function updateStatus(now) {
 }
 
 /* ───────── Interfaz ───────── */
-const TABS = [['art', 'Designs'], ['col', 'Colors'], ['shape', 'Shape'], ['len', 'Length']];
+const TABS = [['art', 'Designs'], ['col', 'Colors'], ['shape', 'Shape'], ['len', 'Length'], ['wid', 'Width']];
 function buildTabs() {
   const el = $('tabs'); el.innerHTML = '';
   TABS.forEach(([id, label]) => {
@@ -3240,6 +3250,10 @@ function buildChips() {
   } else if (state.tab === 'shape') {
     Object.entries(SHAPES).forEach(([id, s]) => {
       el.appendChild(chip(s.name, state.shape === id, swatch(c => { drawNail(c, state.design, id, 46, 74, 3, 0.6); }), () => { state.shape = id; countTry('s:' + id); buildChips(); }));
+    });
+  } else if (state.tab === 'wid') {
+    WIDTHS.forEach(l => {
+      el.appendChild(chip(l.name, state.wid === l.id, swatch(c => { drawNail(c, state.design, state.shape, 40 * l.k * 1.05, 62, 3, 0.6); }), () => { state.wid = l.id; countTry('w:' + l.id); buildChips(); }));
     });
   } else {
     LENGTHS.forEach(l => {
@@ -3297,11 +3311,118 @@ function showReview() {
   };
 }
 
+
+/* ───────── Scan: grabar la mano una vez y probar diseños sobre esa grabación ─────────
+   Se guardan cuadros (JPEG, solo en la memoria del teléfono) y los números de cada uña. Al terminar, los números se suavizan
+   mirando cuadros anteriores Y posteriores (en vivo solo se puede mirar atrás), así que las uñas quedan quietas y bien pegadas. */
+window.__scan = null; const scan = { phase: 'idle', t0: 0, frames: [], busy: false, last: 0, rp: null, k: 1 };
+window.__scan = scan; const SCAN_WARM = 2.2, SCAN_DUR = +(Q.get('scandur') || 7), SCAN_FPS = 15, SCAN_MIN = +(Q.get('scanmin') || 15);
+function ring(p) { const c = $('rec').querySelector('circle'); if (c) c.style.strokeDashoffset = 213.6 * (1 - p); }
+function scanClick() {
+  if (scan.phase === 'warm' || scan.phase === 'cap' || scan.phase === 'proc') return;
+  if (!running) { toast('Open the camera first'); return; }
+  if (scan.phase === 'replay') leaveReplay();
+  scan.phase = 'warm'; scan.t0 = performance.now() / 1000; scan.frames = []; $('rec').classList.add('warm');
+  setStatus('Get ready: keep your whole hand in view', false);
+}
+function leaveReplay() {
+  scan.phase = 'idle'; $('btnLive').hidden = true; tracks = []; lastVT = -1;
+  if (scan.rp) { scan.rp.bm.forEach(b => b && b.close && b.close()); scan.rp = null; }
+  setStatus('Live camera', false);
+}
+function scanTick(now) {
+  if (scan.phase === 'warm') {
+    const t = now - scan.t0;
+    if (!tracks.some(tr => now - tr.seen < .3)) { scan.t0 = now; setStatus('Show your hand to start the scan', false); return; }
+    if (t > SCAN_WARM) { scan.phase = 'cap'; scan.t0 = now; scan.last = 0; scan.frames = []; $('rec').classList.remove('warm'); $('rec').classList.add('on'); }
+    else setStatus('Hold still for a moment… ' + Math.ceil(SCAN_WARM - t), false);
+  } else if (scan.phase === 'cap') {
+    const p = clamp((now - scan.t0) / SCAN_DUR, 0, 1); ring(p);
+    setStatus('Scanning: slowly turn your hand side to side', true);
+    if (!scan.busy && now - scan.last >= 1 / SCAN_FPS) scanCapture(now);
+    if (p >= 1) finishScan();
+  }
+}
+function scanCapture(now) {
+  scan.last = now; scan.busy = true; scan.k = Math.min(1, 1000 / Math.max(W, H));
+  const hands = [];
+  for (const tr of tracks) {
+    if (now - tr.seen > .2 || !tr.nails) continue;
+    const nails = tr.nails.map(e => e && e.rr ? Object.assign({}, e.rr) : null);
+    if (nails.some(Boolean)) hands.push({ key: labelOf(tr), alpha: tr.alpha, gy: tr.gy ? [tr.gy.nx, tr.gy.ny, tr.gy.nz] : [0, 0, 1], nails });
+  }
+  const idx = scan.frames.length; scan.frames.push({ t: now, hands, blob: null });
+  const sc = scan.sc || (scan.sc = document.createElement('canvas')); sc.width = Math.round(W * scan.k); sc.height = Math.round(H * scan.k);
+  sc.getContext('2d').drawImage(fc, 0, 0, sc.width, sc.height);
+  sc.toBlob(b => { scan.frames[idx].blob = b; scan.busy = false; }, 'image/jpeg', .86);
+}
+function gsm(a, s) {
+  const n = a.length, r = Math.ceil(3 * s), out = new Array(n).fill(null), wt = []; for (let k = -r; k <= r; k++) wt[k + r] = Math.exp(-k * k / (2 * s * s));
+  for (let i = 0; i < n; i++) { if (a[i] == null) continue; let sw = 0, sv = 0; for (let k = -r; k <= r; k++) { const j = i + k; if (j < 0 || j >= n || a[j] == null) continue; sw += wt[k + r]; sv += wt[k + r] * a[j]; } out[i] = sv / sw; }
+  return out;
+}
+function medf(a, r) {
+  return a.map((v, i) => { if (v == null) return null; const w = []; for (let j = Math.max(0, i - r); j <= Math.min(a.length - 1, i + r); j++) if (a[j] != null) w.push(a[j]); w.sort((x, y) => x - y); return w[w.length >> 1]; });
+}
+function unwrapA(a) { let last = null; return a.map(v => { if (v == null) return null; if (last != null) { while (v - last > Math.PI) v -= 2 * Math.PI; while (v - last < -Math.PI) v += 2 * Math.PI; } last = v; return v; }); }
+function smoothScan() {
+  const F = scan.frames, n = F.length, keys = [...new Set(F.flatMap(f => f.hands.map(h => h.key)))];
+  F.forEach(f => f.sm = []);
+  for (const key of keys) {
+    const H_ = F.map(f => f.hands.find(h => h.key === key) || null);
+    const al = gsm(H_.map(h => h ? h.alpha : null), 2), gyc = [0, 1, 2].map(c => gsm(H_.map(h => h ? h.gy[c] : null), 3));
+    const nl = [0, 1, 2, 3, 4].map(fi => {
+      const N = H_.map(h => h && h.nails[fi] ? h.nails[fi] : null), g = k => N.map(x => x ? x[k] : null);
+      return { N, ox: gsm(g('ox'), 1.4), oy: gsm(g('oy'), 1.4), an: gsm(unwrapA(g('ang')), 3), w: gsm(medf(g('w'), 4), 6), Lb: gsm(medf(g('Lb'), 4), 6), pres: gsm(g('pres'), 2), vis: gsm(g('vis'), 2), fs: gsm(g('fs'), 3),
+        r: gsm(N.map(x => x && x.amb ? x.amb.r : null), 4), gg: gsm(N.map(x => x && x.amb ? x.amb.g : null), 4), b: gsm(N.map(x => x && x.amb ? x.amb.b : null), 4), lum: gsm(N.map(x => x && x.amb ? x.amb.lum : null), 4) };
+    });
+    for (let i = 0; i < n; i++) {
+      if (!H_[i]) continue;
+      F[i].sm.push({ key, alpha: al[i], gy: gyc.map(c => c[i]), nails: nl.map(q => q.N[i] ? { ox: q.ox[i], oy: q.oy[i], ang: q.an[i], w: q.w[i], Lb: q.Lb[i], pres: q.pres[i], vis: q.vis[i], fs: q.fs[i], back: q.N[i].back * (q.w[i] / q.N[i].w), refined: q.N[i].refined, amb: q.r[i] == null ? null : { r: q.r[i], g: q.gg[i], b: q.b[i], lum: q.lum[i] } } : null) });
+    }
+  }
+}
+async function finishScan() {
+  scan.phase = 'proc'; $('rec').classList.remove('on'); ring(0); setStatus('Processing your scan…', false);
+  while (scan.busy) await new Promise(r => setTimeout(r, 30));
+  const F = scan.frames.filter(f => f.blob);
+  window.__scanDbg = { all: scan.frames.length, withBlob: F.length, withHands: F.filter(f => f.hands.length).length };
+  if (F.length < SCAN_MIN || !F.some(f => f.hands.length)) { scan.phase = 'idle'; scan.frames = []; toast('The scan did not see your hand. Try again with more light.'); return; }
+  scan.frames = F; smoothScan();
+  const dur = F[F.length - 1].t - F[0].t + 1 / SCAN_FPS;
+  scan.rp = { bm: new Map(), i: -1, start: performance.now() / 1000, dur, last: null, ts0: F[0].t };
+  scan.phase = 'replay'; $('btnLive').hidden = false;
+  setStatus('Scan ready: try designs, shapes, lengths and widths', true);
+  toast('Scan ready. Change the design and see it on your hand.');
+}
+function replayTick(ts) {
+  const rp = scan.rp, F = scan.frames, n = F.length; if (!rp) return;
+  const el = (ts / 1000 - rp.start) % rp.dur; let i = 0; while (i + 1 < n && F[i + 1].t - rp.ts0 <= el) i++;
+  for (let k = 0; k < 4; k++) { const j = (i + k) % n; if (!rp.bm.has(j)) { rp.bm.set(j, null); createImageBitmap(F[j].blob).then(b => { if (rp.bm.has(j) && scan.rp === rp) rp.bm.set(j, b); else b.close(); }); } }
+  rp.bm.forEach((b, j) => { const d = (j - i + n) % n; if (d > 6 && d < n - 3) { if (b && b.close && b !== rp.last) b.close(); rp.bm.delete(j); } });
+  const bmI = rp.bm.get(i); if (bmI) rp.last = bmI;
+  if (rp.last) ctx.drawImage(rp.last, 0, 0, W, H);
+  for (const h of F[i].sm || []) {
+    h.nails.forEach((q, fi) => {
+      if (!q || q.ox == null || q.w == null) return;
+      const pk = clamp((q.pres - .2) / .4, 0, 1), a = (h.alpha == null ? 1 : h.alpha) * (q.vis == null ? 1 : q.vis) * pk; if (a < .02) return;
+      const ang = q.ang, w = q.w, padW = q.refined ? 1.07 : 1, ext = LENGTHS[state.len].ext * w * clamp(q.fs, .3, 1), gy = { nx: h.gy[0], ny: h.gy[1], nz: h.gy[2] };
+      ctx.save(); ctx.translate(q.ox - Math.cos(ang) * q.back, q.oy - Math.sin(ang) * q.back); ctx.rotate(ang); ctx.globalAlpha = Math.min(1, a);
+      drawNail(ctx, state.design, state.shape, w * padW * WIDTHS[state.wid].k * (fi === 4 ? .97 : 1), (q.Lb + ext) * (fi === 4 ? .97 : 1), fi + 1, ts / 1000, 1,
+        q.amb ? Object.assign({}, q.amb, { gs: clamp(-gy.nx * Math.sin(ang) + gy.ny * Math.cos(ang), -1, 1), tl: clamp(1 - Math.abs(gy.nz), 0, 1) }) : null);
+      ctx.restore();
+    });
+  }
+  ctx.globalAlpha = 1;
+}
+
 /* ───────── Arranque ───────── */
 function bind() {
   $('salon').textContent = CFG.salon;
+  if (!Q.has('dev')) { $('btnRecV').hidden = true; $('btnLog').hidden = true; $('btnExport').hidden = true; }   // herramientas de recolección de datos: solo con ?dev
   $('book').onclick = book; $('bookRv').onclick = book;
-  $('rec').onclick = () => (rec && rec.state === 'recording') ? stopRec() : startRec();
+  $('rec').onclick = scanClick;
+  $('btnLive').onclick = leaveReplay;
   $('shot').onclick = () => {
     if (!running) { toast('Open the camera first'); return; }
     cv.toBlob(async bl => {
