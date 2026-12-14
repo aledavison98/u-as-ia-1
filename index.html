@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0e0c11">
-<title>Probador de uñas</title>
+<title>Nail Try-On</title>
 <style>
 :root{
   --bg:#0e0c11; --ink:#f6f2f7; --mut:#b7aebd; --line:rgba(255,255,255,.14);
@@ -21,7 +21,6 @@ button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 
 #stage{position:fixed;inset:0;background:#000}
 #cv{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;background:#000}
-#cv.fill{object-fit:cover}
 #cam{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 
 #top{position:fixed;left:0;right:0;top:0;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;
@@ -29,8 +28,6 @@ button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
   background:linear-gradient(#000a,#0000);z-index:5}
 #salon{flex:1;min-width:0;font-weight:650;letter-spacing:.01em;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #status{order:3;flex-basis:100%;min-width:0;font-size:13px;color:#e4dde8;display:flex;align-items:center;gap:8px;text-shadow:0 1px 6px #000a}
-#rec{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 62px);z-index:30;display:none;align-items:center;gap:8px;padding:6px 12px;border-radius:99px;background:#000b;color:#fff;font:600 13px system-ui;border:1px solid #ff4d6d}
-#rec.on{display:flex}#rec i{width:10px;height:10px;border-radius:50%;background:#ff3355;animation:rp 1s infinite}@keyframes rp{50%{opacity:.25}}
 #btnLog.on,#btnRecV.on{background:#ff3355;color:#fff}
 #status i{width:8px;height:8px;border-radius:50%;background:var(--warn);flex:none}
 #status.ok i{background:var(--ok)}
@@ -40,7 +37,7 @@ button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 .tbtn svg{width:20px;height:20px}
 
 #panel{position:fixed;left:0;right:0;bottom:0;z-index:5;
-  padding:10px 0 calc(var(--sab) + 12px);
+  padding:8px 0 calc(var(--sab) + 10px);
   background:var(--glass);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line);
   border-radius:20px 20px 0 0}
 #tabs{display:flex;gap:6px;padding:0 max(14px,var(--sar)) 8px max(14px,var(--sal))}
@@ -49,16 +46,16 @@ button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 #chips{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;padding:4px max(14px,var(--sar)) 8px max(14px,var(--sal));
   scrollbar-width:none;-webkit-overflow-scrolling:touch}
 #chips::-webkit-scrollbar{display:none}
-.chip{flex:none;width:74px;display:flex;flex-direction:column;align-items:center;gap:5px;scroll-snap-align:start;color:var(--mut);font-size:11px;line-height:1.15;text-align:center}
-.chip .sw{width:58px;height:66px;border-radius:14px;background:#ffffff0d;border:1.5px solid var(--line);display:grid;place-items:center;overflow:hidden}
-.chip canvas{width:56px;height:64px;display:block}
+.chip{flex:none;width:66px;display:flex;flex-direction:column;align-items:center;gap:5px;scroll-snap-align:start;color:var(--mut);font-size:11px;line-height:1.15;text-align:center}
+.chip .sw{width:52px;height:58px;border-radius:14px;background:#ffffff0d;border:1.5px solid var(--line);display:grid;place-items:center;overflow:hidden}
+.chip canvas{width:50px;height:56px;display:block}
 .chip[aria-pressed=true] .sw{border-color:var(--brand);box-shadow:0 0 0 2px #ff4f8b44}
 .chip[aria-pressed=true]{color:var(--ink)}
-.chip span{max-width:74px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.3em}
+.chip span{max-width:66px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.3em}
 #actions{display:flex;align-items:center;gap:12px;padding:4px max(14px,var(--sar)) 0 max(14px,var(--sal))}
-#book{flex:1;height:48px;border-radius:14px;background:var(--brand);color:var(--brand-ink);font-weight:650;font-size:15px}
-#rec{width:60px;height:60px;border-radius:50%;border:3px solid #fff;display:grid;place-items:center;position:relative;flex:none;background:none}
-#rec b{width:42px;height:42px;border-radius:50%;background:#ff3b4e;display:block;transition:all .15s}
+#book{flex:1;height:46px;border-radius:14px;background:var(--brand);color:var(--brand-ink);font-weight:650;font-size:15px}
+#rec{width:54px;height:54px;border-radius:50%;border:3px solid #fff;display:grid;place-items:center;position:relative;flex:none;background:none}
+#rec b{width:38px;height:38px;border-radius:50%;background:#ff3b4e;display:block;transition:all .15s}
 #rec.on b{width:22px;height:22px;border-radius:6px}
 #rec svg{position:absolute;inset:-6px;width:calc(100% + 12px);height:calc(100% + 12px);transform:rotate(-90deg);pointer-events:none}
 #rec circle{fill:none;stroke:var(--brand);stroke-width:3;stroke-dasharray:213.6;stroke-dashoffset:213.6;stroke-linecap:round}
@@ -94,43 +91,41 @@ label.ghost{display:grid;place-items:center;cursor:pointer;font-size:14px}
 </style>
 </head>
 <body>
-<div id="stage"><canvas id="cv" width="720" height="1280" aria-label="Vista de la cámara con las uñas probadas"></canvas><video id="cam" playsinline muted autoplay></video></div>
+<div id="stage"><canvas id="cv" width="720" height="1280" aria-label="Camera view with virtual nails"></canvas><video id="cam" playsinline muted autoplay></video></div>
 
 <header id="top">
   <div id="salon"></div>
-  <div id="rec" aria-live="polite"><i></i><span id="recT">REC 0:00</span></div>
-  <div id="status"><i></i><span id="stxt">Listo para empezar</span></div>
-  <button class="tbtn" id="btnCal" title="Volver a calibrar" aria-label="Volver a calibrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
-  <button class="tbtn" id="btnRecV" title="Grabar video limpio + movimiento (para entrenar)" aria-label="Grabar video limpio y movimiento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/></svg></button>
-  <button class="tbtn" id="btnLog" title="Grabar solo números de movimiento (sin video)" aria-label="Grabar solo números"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6"/></svg></button>
-  <button class="tbtn" id="btnFit" title="Ajustar pantalla" aria-label="Ajustar pantalla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
-  <button class="tbtn" id="btnFlip" title="Cambiar cámara" aria-label="Cambiar cámara"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><path d="M9.5 13.5a2.5 2.5 0 0 1 5 0"/><path d="M14.5 13.5 13 12M14.5 13.5 16 12"/></svg></button>
+  <div id="status"><i></i><span id="stxt">Ready when you are</span></div>
+  <button class="tbtn" id="btnCal" title="Reset hand detection" aria-label="Reset hand detection"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
+  <button class="tbtn" id="btnRecV" title="Record clean video + motion data (for training)" aria-label="Record clean video and motion data"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/></svg></button>
+  <button class="tbtn" id="btnLog" title="Record motion numbers only (no video)" aria-label="Record motion numbers only"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6"/></svg></button>
+  <button class="tbtn" id="btnFlip" title="Flip camera" aria-label="Flip camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><path d="M9.5 13.5a2.5 2.5 0 0 1 5 0"/><path d="M14.5 13.5 13 12M14.5 13.5 16 12"/></svg></button>
 </header>
 
-<section id="panel" aria-label="Opciones de uñas">
+<section id="panel" aria-label="Nail options">
   <div id="tabs" role="tablist"></div>
   <div id="chips"></div>
   <div id="actions">
-    <button id="rec" aria-label="Grabar 15 segundos"><b></b><svg viewBox="0 0 68 68"><circle cx="34" cy="34" r="34"/></svg></button>
-    <button id="book">Reservar este diseño</button>
+    <button id="rec" aria-label="Record a 15-second video"><b></b><svg viewBox="0 0 68 68"><circle cx="34" cy="34" r="34"/></svg></button>
+    <button id="book">Book this design</button>
   </div>
 </section>
 
 <div id="intro" class="sheet">
   <div class="card">
-    <h1>Pruébate las uñas antes de reservar</h1>
-    <p>Elige un diseño y mira cómo te queda en tu mano, en vivo.</p>
+    <h1>Try on your nails before you book</h1>
+    <p>Pick a design and see it on your hand, live.</p>
     <ol>
-      <li>Activa la cámara.</li>
-      <li>Muestra el <b>dorso de tu mano</b> (las uñas hacia la cámara).</li>
-      <li>Mueve la mano y cambia de diseño.</li>
+      <li>Turn on the camera.</li>
+      <li>Show the <b>back of your hand</b> (nails facing the camera).</li>
+      <li>Move your hand and switch designs.</li>
     </ol>
-    <button class="big" id="go">Activar cámara</button>
-    <div id="qrBox"><canvas id="qr" width="112" height="112" aria-label="Código QR para abrir esta página en tu celular"></canvas><p><b>Comparte este probador</b><br>Escanea el código con la cámara de otro teléfono y se abre aquí mismo.<br><button id="btnExport" type="button" style="margin-top:6px;background:none;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:4px 8px;font-size:12px">Guardar medidas aprendidas</button></p></div>
-    <label class="ghost" for="vid">Probar con un video de mi mano</label>
+    <button class="big" id="go">Turn on camera</button>
+    <div id="qrBox"><canvas id="qr" width="112" height="112" aria-label="QR code to open this page on your phone"></canvas><p><b>Share this try-on</b><br>Scan the code with another phone's camera to open it right here.<br><button id="btnExport" type="button" style="margin-top:6px;background:none;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:4px 8px;font-size:12px">Save learned measurements</button></p></div>
+    <label class="ghost" for="vid">Try with a video of my hand</label>
     <input id="vid" type="file" accept="video/*" hidden>
-    <p class="note" id="fileNote" hidden>Abriste el archivo directo desde la computadora: la cámara de la PC funciona. Para usarlo en el celular hace falta un link https (por ejemplo, subirlo a GitHub Pages).</p>
-    <p class="note">Todo se procesa en tu teléfono o computadora. No se sube ninguna foto ni video.</p>
+    <p class="note" id="fileNote" hidden>You opened the file directly from your computer: the PC webcam works. To use it on a phone you need an https link (for example, GitHub Pages).</p>
+    <p class="note">Everything is processed on your phone or computer. No photo or video is uploaded.</p>
     <div id="err" role="alert"></div>
   </div>
 </div>
@@ -139,9 +134,9 @@ label.ghost{display:grid;place-items:center;cursor:pointer;font-size:14px}
   <div class="card" style="align-items:center">
     <video id="rv" playsinline muted loop controls></video>
     <div class="row">
-      <button id="share">Compartir</button>
-      <button id="bookRv">Reservar este diseño</button>
-      <button class="alt" id="again">Probar otra vez</button>
+      <button id="share">Share</button>
+      <button id="bookRv">Book this design</button>
+      <button class="alt" id="again">Try again</button>
     </div>
   </div>
 </div>
@@ -2477,45 +2472,45 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 /* ───────── Diseños ───────── */
 const DESIGNS = [
   // Arte
-  { id: 'french', group: 'art', name: 'French clásico', kind: 'french', base: '#f3d6cc', tip: '#ffffff' },
-  { id: 'french-rosa', group: 'art', name: 'French rosa', kind: 'french', base: '#f7cad8', tip: '#ffffff' },
-  { id: 'french-negro', group: 'art', name: 'French negro', kind: 'french', base: '#f3d6cc', tip: '#17141a' },
-  { id: 'ombre-rosa', group: 'art', name: 'Ombré rosa', kind: 'ombre', c: ['#f2b2c8', '#fff4f8'] },
-  { id: 'ombre-azul', group: 'art', name: 'Ombré azul', kind: 'ombre', c: ['#ffffff', '#3c6df0'] },
-  { id: 'ombre-atardecer', group: 'art', name: 'Atardecer', kind: 'ombre', c: ['#ff7a45', '#8a3ffc'] },
-  { id: 'cromo-plata', group: 'art', name: 'Cromo plata', kind: 'chrome', c: ['#fafcfd', '#aab3bd', '#eef2f5', '#6c7682', '#f8fafb'] },
-  { id: 'cromo-rosa', group: 'art', name: 'Cromo rosé', kind: 'chrome', c: ['#fff1ee', '#e7a89d', '#fbe2dc', '#b6736a', '#fff3f0'] },
-  { id: 'glitter-oro', group: 'art', name: 'Glitter oro', kind: 'glitter', base: '#c9951a', spark: ['#fff4b8', '#ffffff', '#ffd75e'] },
-  { id: 'glitter-rosa', group: 'art', name: 'Glitter rosa', kind: 'glitter', base: '#e0488f', spark: ['#ffd6ec', '#ffffff', '#ff8ac7'] },
-  { id: 'ojo-gato', group: 'art', name: 'Ojo de gato', kind: 'cat', c: ['#1a0f2e', '#9b6bff'] },
-  { id: 'ojo-gato-verde', group: 'art', name: 'Gato verde', kind: 'cat', c: ['#06241e', '#47e0b4'] },
+  { id: 'french', group: 'art', name: 'Classic French', kind: 'french', base: '#f3d6cc', tip: '#ffffff' },
+  { id: 'french-rosa', group: 'art', name: 'Pink French', kind: 'french', base: '#f7cad8', tip: '#ffffff' },
+  { id: 'french-negro', group: 'art', name: 'Black French', kind: 'french', base: '#f3d6cc', tip: '#17141a' },
+  { id: 'ombre-rosa', group: 'art', name: 'Pink ombré', kind: 'ombre', c: ['#f2b2c8', '#fff4f8'] },
+  { id: 'ombre-azul', group: 'art', name: 'Blue ombré', kind: 'ombre', c: ['#ffffff', '#3c6df0'] },
+  { id: 'ombre-atardecer', group: 'art', name: 'Sunset', kind: 'ombre', c: ['#ff7a45', '#8a3ffc'] },
+  { id: 'cromo-plata', group: 'art', name: 'Silver chrome', kind: 'chrome', c: ['#fafcfd', '#aab3bd', '#eef2f5', '#6c7682', '#f8fafb'] },
+  { id: 'cromo-rosa', group: 'art', name: 'Rosé chrome', kind: 'chrome', c: ['#fff1ee', '#e7a89d', '#fbe2dc', '#b6736a', '#fff3f0'] },
+  { id: 'glitter-oro', group: 'art', name: 'Gold glitter', kind: 'glitter', base: '#c9951a', spark: ['#fff4b8', '#ffffff', '#ffd75e'] },
+  { id: 'glitter-rosa', group: 'art', name: 'Pink glitter', kind: 'glitter', base: '#e0488f', spark: ['#ffd6ec', '#ffffff', '#ff8ac7'] },
+  { id: 'ojo-gato', group: 'art', name: 'Cat eye', kind: 'cat', c: ['#1a0f2e', '#9b6bff'] },
+  { id: 'ojo-gato-verde', group: 'art', name: 'Green cat eye', kind: 'cat', c: ['#06241e', '#47e0b4'] },
   // Colores
-  { id: 'rosa', group: 'col', name: 'Rosa chicle', kind: 'solid', c: '#ff5fa2' },
-  { id: 'rojo', group: 'col', name: 'Rojo cereza', kind: 'solid', c: '#c1121f' },
-  { id: 'vino', group: 'col', name: 'Vino', kind: 'solid', c: '#6a1633' },
+  { id: 'rosa', group: 'col', name: 'Bubblegum', kind: 'solid', c: '#ff5fa2' },
+  { id: 'rojo', group: 'col', name: 'Cherry red', kind: 'solid', c: '#c1121f' },
+  { id: 'vino', group: 'col', name: 'Wine', kind: 'solid', c: '#6a1633' },
   { id: 'coral', group: 'col', name: 'Coral', kind: 'solid', c: '#ff6f59' },
   { id: 'nude', group: 'col', name: 'Nude', kind: 'solid', c: '#d9a58f' },
-  { id: 'nude-mate', group: 'col', name: 'Nude mate', kind: 'solid', c: '#cf9e8a', gloss: 0 },
-  { id: 'lila', group: 'col', name: 'Lila', kind: 'solid', c: '#b48be0' },
-  { id: 'azul', group: 'col', name: 'Azul eléctrico', kind: 'solid', c: '#2447f5' },
-  { id: 'menta', group: 'col', name: 'Menta', kind: 'solid', c: '#7fe3c4' },
-  { id: 'blanco', group: 'col', name: 'Blanco', kind: 'solid', c: '#f7f7f4' },
-  { id: 'negro', group: 'col', name: 'Negro', kind: 'solid', c: '#141217' },
-  { id: 'negro-mate', group: 'col', name: 'Negro mate', kind: 'solid', c: '#1a181d', gloss: 0 }
+  { id: 'nude-mate', group: 'col', name: 'Matte nude', kind: 'solid', c: '#cf9e8a', gloss: 0 },
+  { id: 'lila', group: 'col', name: 'Lilac', kind: 'solid', c: '#b48be0' },
+  { id: 'azul', group: 'col', name: 'Electric blue', kind: 'solid', c: '#2447f5' },
+  { id: 'menta', group: 'col', name: 'Mint', kind: 'solid', c: '#7fe3c4' },
+  { id: 'blanco', group: 'col', name: 'White', kind: 'solid', c: '#f7f7f4' },
+  { id: 'negro', group: 'col', name: 'Black', kind: 'solid', c: '#141217' },
+  { id: 'negro-mate', group: 'col', name: 'Matte black', kind: 'solid', c: '#1a181d', gloss: 0 }
 ];
 const SHAPES = {
-  oval:     { name: 'Ovalada',       ts: .50, tip: .62, style: 'round' },
-  almond:   { name: 'Almendra',      ts: .40, tip: .30, style: 'round' },
-  square:   { name: 'Cuadrada',      ts: 1.0, tip: 1.0, style: 'flat', r: .16 },
-  squoval:  { name: 'Cuadrada suave',ts: 1.0, tip: 1.0, style: 'flat', r: .42 },
+  oval:     { name: 'Oval',       ts: .50, tip: .62, style: 'round' },
+  almond:   { name: 'Almond',      ts: .40, tip: .30, style: 'round' },
+  square:   { name: 'Square',      ts: 1.0, tip: 1.0, style: 'flat', r: .16 },
+  squoval:  { name: 'Soft square',ts: 1.0, tip: 1.0, style: 'flat', r: .42 },
   coffin:   { name: 'Coffin',        ts: .42, tip: .55, style: 'flat', r: .10 },
   stiletto: { name: 'Stiletto',      ts: .30, tip: .04, style: 'point' }
 };
 const LENGTHS = [
   { id: 0, name: 'Natural', ext: 0 },
-  { id: 1, name: 'Media', ext: .55 },
-  { id: 2, name: 'Larga', ext: 1.15 },
-  { id: 3, name: 'Extra larga', ext: 1.8 }
+  { id: 1, name: 'Medium', ext: .55 },
+  { id: 2, name: 'Long', ext: 1.15 },
+  { id: 3, name: 'Extra long', ext: 1.8 }
 ];
 const state = { design: DESIGNS[12], shape: 'almond', len: 0, tab: 'art' };
 
@@ -3180,19 +3175,39 @@ function frame(ts) {
   updateStatus(now);
 }
 let lastStatus = '';
+const lum = { v: 128, t: 0, c: null };
+function sceneLum(now) {      // brillo medio de la escena, 1 vez por segundo
+  if (now - lum.t < 1) return lum.v; lum.t = now;
+  try { if (!lum.c) { lum.c = document.createElement('canvas'); lum.c.width = lum.c.height = 12; }
+    const g = lum.c.getContext('2d', { willReadFrequently: true }); g.drawImage(cv, 0, 0, 12, 12);
+    const d = g.getImageData(0, 0, 12, 12).data; let a = 0; for (let i = 0; i < d.length; i += 4) a += .299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2];
+    lum.v = a / 144; } catch (e) {}
+  return lum.v;
+}
+function handHint(now) {      // pequeñas indicaciones: acercar, alejar, encuadrar, luz
+  const tr = tracks.filter(t => now - t.seen < .4).sort((a, b) => b.seen - a.seen)[0]; if (!tr) return '';
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const q of tr.p) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+  const fw = (x1 - x0) / W, fh = (y1 - y0) / H, big = Math.max(fw, fh), m = .02;
+  if (x0 < W * m || y0 < H * m || x1 > W * (1 - m) || y1 > H * (1 - m)) return big > .8 ? 'Move your hand farther from the camera' : 'Keep your whole hand inside the frame';
+  if (big < .30) return 'Move your hand closer to the camera';
+  if (big > .88) return 'Move your hand a little farther away';
+  if (sceneLum(now) < 55) return 'Find more light so the nails look right';
+  return '';
+}
 function updateStatus(now) {
   let s, ok = false;
   if (!CFG.demo && trackerError) { s = trackerError; }
-  else if (!CFG.demo && !trackerReady) s = 'Cargando el rastreo de manos…';
-  else if (!tracks.length || (!CFG.demo && now - lastSeen > .9)) s = 'Muestra el dorso de tu mano a la cámara';
-  else if (calib.Left == null && calib.Right == null) s = 'Mantén la mano quieta un momento…';
-  else if (tracks.some(t => isBack(t) && now - t.seen < .3)) { s = 'Listo: mueve la mano, las uñas te siguen'; ok = true; }
-  else s = 'Gira la mano: enséñame el dorso';
+  else if (!CFG.demo && !trackerReady) s = 'Loading hand tracking…';
+  else if (!tracks.length || (!CFG.demo && now - lastSeen > .9)) s = 'Show the back of your hand to the camera';
+  else if (calib.Left == null && calib.Right == null) s = 'Hold still for a moment…';
+  else if (tracks.some(t => isBack(t) && now - t.seen < .3)) { const h = handHint(now); if (h) s = h; else { s = 'Looking good. Move your hand, the nails follow'; ok = true; } }
+  else s = 'Turn your hand to show the back';
   if (s !== lastStatus) { lastStatus = s; setStatus(s, ok); }
 }
 
 /* ───────── Interfaz ───────── */
-const TABS = [['art', 'Diseños'], ['col', 'Colores'], ['shape', 'Forma'], ['len', 'Largo']];
+const TABS = [['art', 'Designs'], ['col', 'Colors'], ['shape', 'Shape'], ['len', 'Length']];
 function buildTabs() {
   const el = $('tabs'); el.innerHTML = '';
   TABS.forEach(([id, label]) => {
@@ -3231,13 +3246,13 @@ function buildChips() {
 function countTry(k) { try { const o = JSON.parse(localStorage.getItem('unas_tries') || '{}'); o[k] = (o[k] || 0) + 1; localStorage.setItem('unas_tries', JSON.stringify(o)); } catch (e) {} }
 
 function bookingText() {
-  return `Hola, quiero reservar uñas: ${state.design.name}, forma ${SHAPES[state.shape].name.toLowerCase()}, largo ${LENGTHS[state.len].name.toLowerCase()}.`;
+  return `Hi, I'd like to book nails: ${state.design.name}, ${SHAPES[state.shape].name.toLowerCase()} shape, ${LENGTHS[state.len].name.toLowerCase()} length.`;
 }
 function book() {
   countTry('book');
   if (CFG.wa) { window.open(`https://wa.me/${CFG.wa}?text=${encodeURIComponent(bookingText())}`, '_blank'); return; }
   if (CFG.book) { window.open(CFG.book, '_blank'); return; }
-  toast('Aquí abre el link de citas del salón. Falta configurarlo.');
+  toast('The salon booking link opens here. It has not been set up yet.');
 }
 
 /* ───────── Grabación de 15 s ───────── */
@@ -3247,7 +3262,7 @@ function pickType() {
   return c.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
 }
 function startRec() {
-  if (!window.MediaRecorder || !cv.captureStream) { toast('Tu navegador no puede grabar video. Haz una captura de pantalla.'); return; }
+  if (!window.MediaRecorder || !cv.captureStream) { toast('Your browser cannot record video. Take a screenshot instead.'); return; }
   recType = pickType(); recChunks = [];
   const s = cv.captureStream(30);
   rec = new MediaRecorder(s, recType ? { mimeType: recType, videoBitsPerSecond: 4e6 } : { videoBitsPerSecond: 4e6 });
@@ -3271,7 +3286,7 @@ function showReview() {
   $('review').hidden = false;
   const file = new File([recBlob], 'mis-unas.' + (recBlob.type.includes('mp4') ? 'mp4' : 'webm'), { type: recBlob.type });
   const canShare = navigator.canShare && navigator.canShare({ files: [file] });
-  $('share').textContent = canShare ? 'Compartir' : 'Guardar video';
+  $('share').textContent = canShare ? 'Share' : 'Save video';
   $('share').onclick = async () => {
     if (canShare) { try { await navigator.share({ files: [file], text: bookingText() }); } catch (e) {} }
     else { const a = document.createElement('a'); a.href = v.src; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); }
@@ -3290,7 +3305,7 @@ function bind() {
   const dl = (blob, name) => { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 8000); };
   const toggleRec = (withVideo) => {
     if (!rec) {
-      if (!running) { toast('Primero abre la cámara'); return; }
+      if (!running) { toast('Open the camera first'); return; }
       window.__LOG = []; window.__logT = 0; window.__recOn = true;
       rec = { t0: performance.now(), chunks: [], mr: null, timer: null, ext: 'webm' };
       try {
@@ -3298,55 +3313,53 @@ function bind() {
         const st = fc.captureStream(30), mt = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
         if (mt) { rec.ext = mt.startsWith('video/mp4') ? 'mp4' : 'webm'; rec.mr = new MediaRecorder(st, { mimeType: mt, videoBitsPerSecond: 3e6 }); rec.mr.ondataavailable = ev => ev.data.size && rec.chunks.push(ev.data); rec.mr.start(1000); }
       } catch (err) { rec.mr = null; }
-      (withVideo ? $('btnRecV') : $('btnLog')).classList.add('on'); $('rec').classList.add('on');
-      rec.timer = setInterval(() => { const sec = ((performance.now() - rec.t0) / 1000) | 0; $('recT').textContent = 'REC ' + ((sec / 60) | 0) + ':' + String(sec % 60).padStart(2, '0') + (rec.mr ? ' · video + movimiento' : ' · movimiento'); }, 250);
-      toast('Grabando. Toca el círculo de nuevo para parar y guardar.');
+      (withVideo ? $('btnRecV') : $('btnLog')).classList.add('on');
+      toast('Recording. Tap the button again to stop and save.');
     } else {
       const r = rec; rec = null; window.__recOn = false; clearInterval(r.timer);
-      $('btnLog').classList.remove('on'); $('btnRecV').classList.remove('on'); $('rec').classList.remove('on');
+      $('btnLog').classList.remove('on'); $('btnRecV').classList.remove('on');
       const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
       const saveAll = () => {
         try {
           dl(new Blob([JSON.stringify({ version: 1, note: 'registro numérico de movimiento; sin imágenes', W, H, cam: facing, ua: navigator.userAgent.slice(0, 80), frames: window.__LOG || [] })], { type: 'application/json' }), 'movimiento-' + stamp + '.json');
           if (r.chunks.length) setTimeout(() => dl(new Blob(r.chunks, { type: r.mr.mimeType || 'video/webm' }), 'video-limpio-' + stamp + '.' + r.ext), 600);
-          toast('Guardado: ' + (window.__LOG || []).length + ' muestras' + (r.chunks.length ? ' + video limpio' : ''));
-        } catch (err) { toast('No pude guardar la grabación'); }
+          toast('Saved: ' + (window.__LOG || []).length + ' samples' + (r.chunks.length ? ' + clean video' : ''));
+        } catch (err) { toast('Could not save the recording'); }
       };
       if (r.mr && r.mr.state !== 'inactive') { r.mr.onstop = saveAll; r.mr.stop(); } else saveAll();
     }
   };
   $('btnLog').onclick = () => toggleRec(false);
   $('btnRecV').onclick = () => toggleRec(true);
-  $('btnFit').onclick = () => { const f = cv.classList.toggle('fill'); toast(f ? 'Pantalla llena (recorta los bordes)' : 'Cámara completa, sin zoom'); };
-  $('btnCal').onclick = () => { calib = { Left: null, Right: null }; tracks = []; toast('Muestra el dorso de tu mano'); };
+  $('btnCal').onclick = () => { calib = { Left: null, Right: null }; tracks = []; toast('Show the back of your hand'); };
   $('btnFlip').onclick = async () => {
     if (CFG.demo) { mirror = !mirror; return; }
     facing = facing === 'user' ? 'environment' : 'user';
-    try { await startCamera(); } catch (e) { facing = facing === 'user' ? 'environment' : 'user'; toast('No pude cambiar de cámara.'); }
+    try { await startCamera(); } catch (e) { facing = facing === 'user' ? 'environment' : 'user'; toast('Could not switch cameras.'); }
   };
   $('go').onclick = async () => {
     $('err').textContent = '';
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      $('err').textContent = 'Este navegador no deja usar la cámara aquí. Abre el link con https en Safari o Chrome.'; return;
+      $('err').textContent = 'This browser cannot use the camera here. Open the link over https in Safari or Chrome.'; return;
     }
-    $('go').disabled = true; $('go').textContent = 'Abriendo cámara…';
+    $('go').disabled = true; $('go').textContent = 'Opening camera…';
     try { await startCamera(); }
     catch (e) {
-      $('go').disabled = false; $('go').textContent = 'Activar cámara';
+      $('go').disabled = false; $('go').textContent = 'Turn on camera';
       $('err').textContent = (e && e.name === 'NotAllowedError')
-        ? 'La cámara está bloqueada. Actívala en los permisos del navegador y toca de nuevo.'
-        : 'No pude abrir la cámara (' + ((e && e.name) || 'error') + ').';
+        ? 'The camera is blocked. Allow it in your browser permissions and tap again.'
+        : 'Could not open the camera (' + ((e && e.name) || 'error') + ').';
       return;
     }
-    $('intro').hidden = true; running = true; setStatus('Cargando el rastreo de manos…');
+    $('intro').hidden = true; running = true; setStatus('Loading hand tracking…');
     ensureTracker();
   };
   $('vid').onchange = async ev => {
     const f = ev.target.files && ev.target.files[0]; if (!f) return;
     $('err').textContent = '';
     try { await startFromVideo(f); }
-    catch (e) { $('err').textContent = 'No pude abrir ese video (' + ((e && e.name) || 'error') + ').'; return; }
-    $('intro').hidden = true; running = true; setStatus('Cargando el rastreo de manos…');
+    catch (e) { $('err').textContent = 'Could not open that video (' + ((e && e.name) || 'error') + ').'; return; }
+    $('intro').hidden = true; running = true; setStatus('Loading hand tracking…');
     ensureTracker();
   };
   // QR para abrir la página en el celular (solo cuando la página está en internet y se ve en computadora)
@@ -3368,7 +3381,7 @@ function bind() {
     let ok = false;
     try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) { /* se intenta el archivo */ }
     try { const u = URL.createObjectURL(new Blob([txt], { type: 'application/json' })), a = document.createElement('a'); a.href = u; a.download = 'medidas-unas-' + Date.now() + '.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); ok = true; } catch (e) { /* sin descarga */ }
-    toast(ok ? 'Medidas guardadas (solo números, sin fotos)' : 'No pude guardar las medidas');
+    toast(ok ? 'Measurements saved (numbers only, no photos)' : 'Could not save the measurements');
   };
   if (location.protocol === 'file:') $('fileNote').hidden = false;
 }
@@ -3376,7 +3389,7 @@ let trackerStarted = false;
 function ensureTracker() {
   if (trackerStarted) return; trackerStarted = true;
   initSeg();
-  initTracker().catch(e => { console.error(e); trackerError = 'No cargó el rastreo. Revisa tu internet y recarga.'; });
+  initTracker().catch(e => { console.error(e); trackerError = 'Hand tracking did not load. Check your connection and reload.'; });
 }
 buildTabs(); buildChips(); bind();
 document.addEventListener('visibilitychange', () => { if (document.hidden && rec && rec.state === 'recording') stopRec(); });
@@ -3416,7 +3429,7 @@ if (CFG.eval && CFG.clip) {
       let near = -1, nd = 1e9; allTips.forEach((q, i) => { const d = Math.hypot(q.x - x, q.y - y); if (d < nd) { nd = d; near = i; } });
       if (nd > R) continue;
       const o = (y * W + x) * 4, r = f[o], gg = f[o + 1], b = f[o + 2];
-      const gt = r > 90 && gg < .5 * r && b < .55 * r, dr = m[o] > 128;
+      const gt = (r > 90 && gg < .5 * r && b < .55 * r) || (b > r + 35 && b >= gg - 5 && b > 110), dr = m[o] > 128;
       const k = gt && dr ? 'tp' : dr ? 'fp' : gt ? 'fn' : null; if (!k) continue;
       if (k === 'tp') tp++; else if (k === 'fp') fp++; else fn++; per[near][k]++;
     }
@@ -3428,7 +3441,7 @@ if (CFG.eval && CFG.clip) {
       let n = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0; const pts = [];
       for (let y = Math.max(0, q.y - R | 0); y < Math.min(H, q.y + R); y++) for (let x = Math.max(0, q.x - R | 0); x < Math.min(W, q.x + R); x++) {
         const dq = Math.hypot(x - q.x, y - q.y); if (dq > R || allTips.some((q2, j) => j !== i && Math.hypot(x - q2.x, y - q2.y) < dq)) continue; const o = (y * W + x) * 4, r = clean[o], gg = clean[o + 1], b = clean[o + 2];
-        if (r > 90 && gg < .5 * r && b < .55 * r) { n++; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; pts.push(x, y); }
+        if ((r > 90 && gg < .5 * r && b < .55 * r) || (b > r + 35 && b >= gg - 5 && b > 110)) { n++; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; pts.push(x, y); }
       }
       if (n < 150) { geo.push(null); continue; }
       const mx = sx / n, my = sy / n, cxx = sxx / n - mx * mx, cyy = syy / n - my * my, cxy = sxy / n - mx * my;
