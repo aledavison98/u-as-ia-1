@@ -3004,7 +3004,7 @@ async function segLoop() {
     for (const tr of tracks) {
       if (now - tr.seen > .15) continue;
       tr.nails = tr.nails || FINGERS.map(newEst);
-      FINGERS.forEach((F, fi) => { const g = fingerFrame(tr, F, tr.nails[fi]); if (g && g.vis > .35) jobs.push([tr, fi, g]); });
+      FINGERS.forEach((F, fi) => { const g = fingerFrame(tr, F, tr.nails[fi]); if (g && g.vis > .2) jobs.push([tr, fi, g]); });
     }
     if (!jobs.length) continue;
     const [tr, fi, g] = jobs[SEG.rr++ % jobs.length];
@@ -3034,7 +3034,7 @@ function renderHands(t, now) {
     const gy = handGyro(tr);
     FINGERS.forEach((F, fi) => {
       const e = tr.nails[fi]; e.rr = null;
-      const g = fingerFrame(tr, F, e); if (!g || g.vis <= .02) return;
+      const g = fingerFrame(tr, F, e); if (!g || g.vis <= .005) return;
       const refined = e.n >= 2;
       if (!(FORCE_BACK() || isBack(tr)) && !(refined && (e.pres || 0) > .6)) return;   // mano de palma: solo se dibuja donde el modelo realmente ve una uña (puño, dedos doblados)
       let ox, oy, ang, w, Lnat;
@@ -3078,7 +3078,7 @@ function renderHands(t, now) {
       ctx.save();
       ctx.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); ctx.rotate(ang);
       const pr = e.pres == null ? 1 : e.pres, pk = clamp((pr - .2) / .4, 0, 1);
-      ctx.globalAlpha = tr.alpha * g.vis * pk;
+      ctx.globalAlpha = (FORCE_BACK() || isBack(tr)) ? tr.alpha : tr.alpha * g.vis * pk;   // dorso de la mano: la uña siempre se ve sólida, nunca transparente
       drawNail(ctx, state.design, state.shape, w * padW * WIDTHS[state.wid].k * (fi === 4 ? .97 : 1), (Lnat + back + ext) * (fi === 4 ? .97 : 1), fi + 1, t / 1000, 1, e.amb ? Object.assign(e.amb, { gs: clamp(-gy.nx * Math.sin(ang) + gy.ny * Math.cos(ang), -1, 1), tl: clamp(1 - gy.nz, 0, 1) }) : null);
       if (window.__mctx) { const m = window.__mctx; m.save(); m.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); m.rotate(ang); nailPath(m, w * padW, Lnat + back + ext, state.shape); m.fillStyle = '#fff'; m.globalAlpha = 1; m.fill(); m.restore(); (window.__fing = window.__fing || {})[fi] = { x: g.tip.x, y: g.tip.y, vis: g.vis * tr.alpha, refined, ox, oy, ang, w, L: Lnat + back + ext, th: g.th, ed: e.d, ea: e.a, eb: e.b, pres: e.pres, n: e.n }; }
       ctx.restore();
@@ -3198,24 +3198,34 @@ function sceneLum(now) {      // brillo medio de la escena, 1 vez por segundo
     lum.v = a / 144; } catch (e) {}
   return lum.v;
 }
-function handHint(now) {      // pequeñas indicaciones: acercar, alejar, encuadrar, luz
+let hintPrev = null;
+function handHint(now) {      // indicaciones inteligentes: muñeca visible, distancia, luz, inclinación, velocidad y si ya "ve" las uñas
   const tr = tracks.filter(t => now - t.seen < .4).sort((a, b) => b.seen - a.seen)[0]; if (!tr) return '';
-  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-  for (const q of tr.p) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
-  const fw = (x1 - x0) / W, fh = (y1 - y0) / H, big = Math.max(fw, fh), m = .02;
-  if (x0 < W * m || y0 < H * m || x1 > W * (1 - m) || y1 > H * (1 - m)) return big > .8 ? 'Move your hand farther from the camera' : 'Keep your whole hand inside the frame';
-  if (big < .30) return 'Move your hand closer to the camera';
-  if (big > .88) return 'Move your hand a little farther away';
+  const P = tr.p, m = .025, mn = Math.min(W, H), inside = q => q.x > W * m && q.x < W * (1 - m) && q.y > H * m && q.y < H * (1 - m);
+  if (!inside(P[0])) return 'Move your hand farther away until your wrist is in view';
+  if ([4, 8, 12, 16, 20].some(k => !inside(P[k]))) return 'Keep all your fingertips inside the frame';
+  const len = Math.hypot(P[12].x - P[0].x, P[12].y - P[0].y) / mn;
+  if (len < .3) return 'Move a little closer to the camera';
   if (sceneLum(now) < 55) return 'Find more light so the nails look right';
+  const gy = tr.gy; if (gy && gy.nz < .6) return 'Keep your hand flat, facing the camera';
+  let sp = 0; if (hintPrev && now - hintPrev.t < .5 && now > hintPrev.t) sp = Math.hypot(P[9].x - hintPrev.x, P[9].y - hintPrev.y) / mn / (now - hintPrev.t);
+  hintPrev = { x: P[9].x, y: P[9].y, t: now };
+  if (sp > .9) return 'Move a little slower';
+  const lock = (tr.nails || []).filter(e => e && e.n >= 2).length;
+  if (lock < 3) return 'Hold still: locking onto your nails…';
   return '';
 }
+let hintShown = '', hintCand = '', hintSince = 0;
 function updateStatus(now) {
   let s, ok = false;
   if (!CFG.demo && trackerError) { s = trackerError; }
   else if (!CFG.demo && !trackerReady) s = 'Loading hand tracking…';
   else if (!tracks.length || (!CFG.demo && now - lastSeen > .9)) s = 'Show the back of your hand to the camera';
   else if (calib.Left == null && calib.Right == null) s = 'Hold still for a moment…';
-  else if (tracks.some(t => isBack(t) && now - t.seen < .3)) { const h = handHint(now); if (h) s = h; else { s = 'Looking good. Move your hand, the nails follow'; ok = true; } }
+  else if (tracks.some(t => isBack(t) && now - t.seen < .3)) { const h = handHint(now);
+    if (h !== hintCand) { hintCand = h; hintSince = now; }
+    if (now - hintSince > .45 || !hintShown && !h) hintShown = hintCand;      // el mensaje debe mantenerse un instante antes de cambiar
+    if (hintShown) s = hintShown; else { s = 'Perfect. Keep your hand just like this'; ok = true; } }
   else s = 'Turn your hand to show the back';
   if (s !== lastStatus) { lastStatus = s; setStatus(s, ok); }
 }
@@ -3422,9 +3432,9 @@ function replayTick(ts) {
   for (const h of F[i].sm || []) {
     h.nails.forEach((q, fi) => {
       if (!q || q.ox == null || q.w == null) return;
-      const pk = clamp((q.pres - .1) / .3, 0, 1), a = (h.alpha == null ? 1 : h.alpha) * (q.vis == null ? 1 : q.vis) * pk; if (a < .02) return;
+      const pk = clamp((q.pres - .1) / .3, 0, 1), a = h.alpha == null ? 1 : h.alpha; if (a < .02) return;
       const ang = q.ang, w = q.w, padW = q.refined ? 1.07 : 1, ext = LENGTHS[state.len].ext * w * clamp(q.fs, .3, 1), gy = { nx: h.gy[0], ny: h.gy[1], nz: h.gy[2] };
-      ctx.save(); ctx.translate(q.ox - Math.cos(ang) * q.back, q.oy - Math.sin(ang) * q.back); ctx.rotate(ang); ctx.globalAlpha = Math.min(1, a);
+      ctx.save(); ctx.translate(q.ox - Math.cos(ang) * q.back, q.oy - Math.sin(ang) * q.back); ctx.rotate(ang); ctx.globalAlpha = Math.min(1, a * 1.15);
       drawNail(ctx, state.design, state.shape, w * padW * WIDTHS[state.wid].k * (fi === 4 ? .97 : 1), (q.Lb + ext) * (fi === 4 ? .97 : 1), fi + 1, ts / 1000, 1,
         q.amb ? Object.assign({}, q.amb, { gs: clamp(-gy.nx * Math.sin(ang) + gy.ny * Math.cos(ang), -1, 1), tl: clamp(1 - Math.abs(gy.nz), 0, 1) }) : null);
       ctx.restore();
