@@ -3034,12 +3034,12 @@ function renderHands(t, now) {
       if (refined) {
         const nx = -g.dy, ny = g.dx;
         // topes de seguridad: la uña nunca se encoge de más, ni se aleja del dedo, ni se tuerce de más
-        w = clamp(e.w * g.S, .7 * F.wk * g.S, 1.5 * F.wk * g.S);
+        w = clamp(e.w * g.S, .7 * F.wk * g.S, (fi === 4 ? 1.25 : 1.5) * F.wk * g.S);
         const ca = clamp(e.a * g.S, fi === 0 ? -.5 * w : -.4 * w, fi === 0 ? .5 * w : .4 * w), cb = clamp(e.b * g.S, -2.6 * w, .4 * w);
         ox = g.tip.x + nx * ca + g.dx * cb; oy = g.tip.y + ny * ca + g.dy * cb;
         const dmax = fi === 0 ? .55 : .3;   // la uña real casi siempre sigue el eje del dedo; la máscara solo corrige unos grados
         ang = g.th + clamp(e.d, -dmax, dmax);
-        Lnat = clamp(1.08 * e.L * g.S * clamp(g.fs / e.fs, .6, 1.15), (fi === 0 ? 1.0 : 1.15) * w, 2.3 * w);   // 1.08: el modelo no incluye del todo el borde libre
+        Lnat = clamp(1.08 * e.L * g.S * clamp(g.fs / e.fs, .6, 1.15), (fi === 0 ? 1.0 : 1.15) * w, (fi === 4 ? 2.0 : 2.3) * w);   // 1.08: el modelo no incluye del todo el borde libre
       } else {
         ox = g.dip.x + g.dx * .30 * g.L; oy = g.dip.y + g.dy * .30 * g.L; ang = g.th; w = F.wk * g.S; Lnat = g.Lb;
       }
@@ -3071,7 +3071,7 @@ function renderHands(t, now) {
       ctx.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); ctx.rotate(ang);
       const pr = e.pres == null ? 1 : e.pres, pk = clamp((pr - .2) / .4, 0, 1);
       ctx.globalAlpha = tr.alpha * g.vis * pk;
-      drawNail(ctx, state.design, state.shape, w * padW, Lnat + back + ext, fi + 1, t / 1000, 1, e.amb ? Object.assign(e.amb, { gs: clamp(-gy.nx * Math.sin(ang) + gy.ny * Math.cos(ang), -1, 1), tl: clamp(1 - gy.nz, 0, 1) }) : null);
+      drawNail(ctx, state.design, state.shape, w * padW * (fi === 4 ? .97 : 1), (Lnat + back + ext) * (fi === 4 ? .97 : 1), fi + 1, t / 1000, 1, e.amb ? Object.assign(e.amb, { gs: clamp(-gy.nx * Math.sin(ang) + gy.ny * Math.cos(ang), -1, 1), tl: clamp(1 - gy.nz, 0, 1) }) : null);
       if (window.__mctx) { const m = window.__mctx; m.save(); m.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); m.rotate(ang); nailPath(m, w * padW, Lnat + back + ext, state.shape); m.fillStyle = '#fff'; m.globalAlpha = 1; m.fill(); m.restore(); (window.__fing = window.__fing || {})[fi] = { x: g.tip.x, y: g.tip.y, vis: g.vis * tr.alpha, refined, ox, oy, ang, w, L: Lnat + back + ext, th: g.th, ed: e.d, ea: e.a, eb: e.b, pres: e.pres, n: e.n }; }
       ctx.restore();
     });
