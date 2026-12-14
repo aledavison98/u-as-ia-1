@@ -2602,18 +2602,18 @@ function fillDesign(c, d, w, Lt, seed, t) {
 function drawNail(c, d, shape, w, Lt, seed, t, glossK = 1, amb = null) {
   const hw = w / 2, gsh = amb && amb.gs ? amb.gs * w * .24 : 0;
   if (amb) {   // sombra de contacto: la uña se apoya sobre el dedo, no flota
-    c.save(); c.shadowColor = 'rgba(40,15,10,.16)'; c.shadowBlur = Math.max(1.5, w * .07); c.shadowOffsetX = 0; c.shadowOffsetY = 0;
-    c.fillStyle = '#000'; nailPath(c, w, Lt, shape); c.fill(); c.restore();
+    c.save(); c.shadowColor = 'rgba(40,15,10,.16)'; c.shadowBlur = Math.max(1.5, w * .07); c.shadowOffsetX = 4000; c.shadowOffsetY = 0;
+    c.translate(-4000, 0); c.fillStyle = '#000'; nailPath(c, w, Lt, shape); c.fill(); c.restore();   // solo se ve la sombra: la forma negra queda fuera del lienzo
   }
   nailPath(c, w, Lt, shape);
   c.save(); c.clip();
   fillDesign(c, d, w, Lt, seed, t);
   // sombra de cutícula y de los lados (da volumen)
   let g = c.createLinearGradient(0, 0, Lt * .24, 0);
-  g.addColorStop(0, 'rgba(0,0,0,.26)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  g.addColorStop(0, 'rgba(0,0,0,.12)'); g.addColorStop(1, 'rgba(0,0,0,0)');
   c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
   g = c.createLinearGradient(0, -hw, 0, hw);
-  g.addColorStop(0, 'rgba(0,0,0,.20)'); g.addColorStop(.28, 'rgba(0,0,0,0)'); g.addColorStop(.72, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.22)');
+  g.addColorStop(0, 'rgba(0,0,0,.08)'); g.addColorStop(.28, 'rgba(0,0,0,0)'); g.addColorStop(.72, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.10)');
   c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
   if (d.gloss !== 0) {
     g = c.createRadialGradient(Lt * .32, -w * .2 + gsh, 0, Lt * .32, -w * .2 + gsh, w * .8);
@@ -2643,12 +2643,12 @@ function drawNail(c, d, shape, w, Lt, seed, t, glossK = 1, amb = null) {
     c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
     // grosor del gel: borde interior translúcido y luz fina en el filo
     nailPath(c, w, Lt, shape); c.lineJoin = 'round'; c.strokeStyle = 'rgba(255,255,255,.13)'; c.lineWidth = Math.max(1.5, w * .09); c.stroke();
-    c.strokeStyle = 'rgba(0,0,0,.10)'; c.lineWidth = Math.max(1, w * .03); c.stroke();
+    c.strokeStyle = 'rgba(0,0,0,.05)'; c.lineWidth = Math.max(1, w * .03); c.stroke();
     // exposición de la escena: en luz baja la uña se oscurece, en luz fuerte gana brillo
     const k = clamp((amb.lum - 140) / 140, -.6, .6);
-    if (k < 0) { c.fillStyle = `rgba(10,5,5,${Math.min(.10, -k * .16)})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }
+    if (k < 0) { c.fillStyle = `rgba(10,5,5,${Math.min(.03, -k * .05)})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }
     else if (k > .25) { c.fillStyle = `rgba(255,250,245,${(k - .25) * .14})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }
-    if (amb.tl > .15) { c.fillStyle = `rgba(10,5,5,${Math.min(.10, (amb.tl - .15) * .25)})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }   // mano muy inclinada: la uña recibe menos luz
+    if (amb.tl > .15) { c.fillStyle = `rgba(10,5,5,${Math.min(.04, (amb.tl - .15) * .10)})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }   // mano muy inclinada: la uña recibe menos luz
   }
   c.restore();
   c.lineJoin = 'round';
@@ -3073,7 +3073,7 @@ function renderHands(t, now) {
       if (CFG.dbg && fi === 2) (window.__nl = window.__nl || []).push([ox, oy, ang, w, Lnat, now]);
       // margen para cubrir toda la uña real (costados y cutícula) y que no asome el borde
       const padW = refined ? 1.07 : 1, back = refined ? .05 * w : 0;
-      e.rr = { ox, oy, ang, w, Lb: Lnat + back, pres: e.pres == null ? 1 : e.pres, vis: g.vis, fs: g.fs, back, refined, amb: e.amb ? { r: e.amb.r, g: e.amb.g, b: e.amb.b, lum: e.amb.lum } : null };
+      e.rr = { tx: g.tip.x, ty: g.tip.y, th: g.th, S: g.S, ox, oy, ang, w, Lb: Lnat + back, pres: e.pres == null ? 1 : e.pres, vis: g.vis, fs: g.fs, back, refined, amb: e.amb ? { r: e.amb.r, g: e.amb.g, b: e.amb.b, lum: e.amb.lum } : null };
       e.dr = [+ox.toFixed(1), +oy.toFixed(1), +ang.toFixed(3), +w.toFixed(1), +(Lnat + back + ext).toFixed(1), +(e.pres == null ? 1 : e.pres).toFixed(2)];
       ctx.save();
       ctx.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); ctx.rotate(ang);
@@ -3364,21 +3364,38 @@ function gsm(a, s) {
 function medf(a, r) {
   return a.map((v, i) => { if (v == null) return null; const w = []; for (let j = Math.max(0, i - r); j <= Math.min(a.length - 1, i + r); j++) if (a[j] != null) w.push(a[j]); w.sort((x, y) => x - y); return w[w.length >> 1]; });
 }
+function medAll(a, r) {      // mediana de la ventana en todos los cuadros, también donde no hubo medida
+  return a.map((_, i) => { const w = []; for (let j = Math.max(0, i - r); j <= Math.min(a.length - 1, i + r); j++) if (a[j] != null) w.push(a[j]); if (!w.length) return null; w.sort((x, y) => x - y); return w[w.length >> 1]; });
+}
 function unwrapA(a) { let last = null; return a.map(v => { if (v == null) return null; if (last != null) { while (v - last > Math.PI) v -= 2 * Math.PI; while (v - last < -Math.PI) v += 2 * Math.PI; } last = v; return v; }); }
 function smoothScan() {
-  const F = scan.frames, n = F.length, keys = [...new Set(F.flatMap(f => f.hands.map(h => h.key)))];
+  const F = scan.frames, n = F.length, fps = Math.max(2, (n - 1) / Math.max(.5, F[n - 1].t - F[0].t)), sg = sec => Math.max(.6, sec * fps),
+     keys = [...new Set(F.flatMap(f => f.hands.map(h => h.key)))];
   F.forEach(f => f.sm = []);
   for (const key of keys) {
     const H_ = F.map(f => f.hands.find(h => h.key === key) || null);
-    const al = gsm(H_.map(h => h ? h.alpha : null), 2), gyc = [0, 1, 2].map(c => gsm(H_.map(h => h ? h.gy[c] : null), 3));
+    const al = gsm(H_.map(h => h ? h.alpha : null), sg(.12)), gyc = [0, 1, 2].map(c => gsm(H_.map(h => h ? h.gy[c] : null), sg(.2)));
     const nl = [0, 1, 2, 3, 4].map(fi => {
       const N = H_.map(h => h && h.nails[fi] ? h.nails[fi] : null), g = k => N.map(x => x ? x[k] : null);
-      return { N, ox: gsm(g('ox'), 1.4), oy: gsm(g('oy'), 1.4), an: gsm(unwrapA(g('ang')), 3), w: gsm(medf(g('w'), 4), 6), Lb: gsm(medf(g('Lb'), 4), 6), pres: gsm(g('pres'), 2), vis: gsm(g('vis'), 2), fs: gsm(g('fs'), 3),
-        r: gsm(N.map(x => x && x.amb ? x.amb.r : null), 4), gg: gsm(N.map(x => x && x.amb ? x.amb.g : null), 4), b: gsm(N.map(x => x && x.amb ? x.amb.b : null), 4), lum: gsm(N.map(x => x && x.amb ? x.amb.lum : null), 4) };
+      // El tamaño y la posición de la uña respecto al dedo no cambian de un cuadro a otro: se miden en el marco del dedo
+      // (largo del dedo = 1) y se toma la mediana de una ventana grande. Solo el dedo (punta, dirección, escala) se mueve cuadro a cuadro.
+      const good = N.map(x => x && x.refined && x.pres > .5 && x.S > 0 ? x : null);
+      const src = good.filter(Boolean).length >= 3 ? good : N.map(x => x && x.S > 0 ? x : null);   // si casi no hubo medidas firmes, se usan todas
+      const rel = src.map(x => { if (!x) return null; const dx = x.ox - x.tx, dy = x.oy - x.ty, c = Math.cos(x.th), sn = Math.sin(x.th);
+        return { u: (dx * c + dy * sn) / x.S, v: (-dx * sn + dy * c) / x.S, d: Math.atan2(Math.sin(x.ang - x.th), Math.cos(x.ang - x.th)), w: x.w / x.S, L: x.Lb / x.S, b: x.back / x.S }; });
+      const rk = k => gsm(medAll(rel.map(x => x ? x[k] : null), Math.round(1.6 * fps)), sg(.5));
+      const th = gsm(unwrapA(N.map(x => x ? x.th : null)), sg(.2)), S = gsm(N.map(x => x ? x.S : null), sg(.25));
+      return { N, th, S, u: rk('u'), v: rk('v'), d: rk('d'), w: rk('w'), L: rk('L'), b: rk('b'), tx: gsm(g('tx'), sg(.07)), ty: gsm(g('ty'), sg(.07)), pres: gsm(g('pres'), sg(.12)), vis: gsm(g('vis'), sg(.12)), fs: gsm(g('fs'), sg(.2)),
+        r: gsm(N.map(x => x && x.amb ? x.amb.r : null), sg(.25)), gg: gsm(N.map(x => x && x.amb ? x.amb.g : null), sg(.25)), b2: gsm(N.map(x => x && x.amb ? x.amb.b : null), sg(.25)), lum: gsm(N.map(x => x && x.amb ? x.amb.lum : null), sg(.25)) };
     });
     for (let i = 0; i < n; i++) {
       if (!H_[i]) continue;
-      F[i].sm.push({ key, alpha: al[i], gy: gyc.map(c => c[i]), nails: nl.map(q => q.N[i] ? { ox: q.ox[i], oy: q.oy[i], ang: q.an[i], w: q.w[i], Lb: q.Lb[i], pres: q.pres[i], vis: q.vis[i], fs: q.fs[i], back: q.N[i].back * (q.w[i] / q.N[i].w), refined: q.N[i].refined, amb: q.r[i] == null ? null : { r: q.r[i], g: q.gg[i], b: q.b[i], lum: q.lum[i] } } : null) });
+      F[i].sm.push({ key, alpha: al[i], gy: gyc.map(c => c[i]), nails: nl.map(q => {
+        const x = q.N[i]; if (!x || q.u[i] == null || q.w[i] == null) return null;      // sin medida estable de esta uña en esa zona del video
+        const S = q.S[i], th = q.th[i], c = Math.cos(th), sn = Math.sin(th), u = q.u[i] * S, v = q.v[i] * S;
+        return { ox: q.tx[i] + u * c - v * sn, oy: q.ty[i] + u * sn + v * c, ang: th + q.d[i], w: q.w[i] * S, Lb: q.L[i] * S, pres: q.pres[i], vis: q.vis[i], fs: q.fs[i], back: q.b[i] * S, refined: true,
+          amb: q.r[i] == null ? null : { r: q.r[i], g: q.gg[i], b: q.b2[i], lum: q.lum[i] } };
+      }) });
     }
   }
 }
@@ -3405,7 +3422,7 @@ function replayTick(ts) {
   for (const h of F[i].sm || []) {
     h.nails.forEach((q, fi) => {
       if (!q || q.ox == null || q.w == null) return;
-      const pk = clamp((q.pres - .2) / .4, 0, 1), a = (h.alpha == null ? 1 : h.alpha) * (q.vis == null ? 1 : q.vis) * pk; if (a < .02) return;
+      const pk = clamp((q.pres - .1) / .3, 0, 1), a = (h.alpha == null ? 1 : h.alpha) * (q.vis == null ? 1 : q.vis) * pk; if (a < .02) return;
       const ang = q.ang, w = q.w, padW = q.refined ? 1.07 : 1, ext = LENGTHS[state.len].ext * w * clamp(q.fs, .3, 1), gy = { nx: h.gy[0], ny: h.gy[1], nz: h.gy[2] };
       ctx.save(); ctx.translate(q.ox - Math.cos(ang) * q.back, q.oy - Math.sin(ang) * q.back); ctx.rotate(ang); ctx.globalAlpha = Math.min(1, a);
       drawNail(ctx, state.design, state.shape, w * padW * WIDTHS[state.wid].k * (fi === 4 ? .97 : 1), (q.Lb + ext) * (fi === 4 ? .97 : 1), fi + 1, ts / 1000, 1,
