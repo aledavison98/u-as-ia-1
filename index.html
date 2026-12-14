@@ -2595,7 +2595,7 @@ function fillDesign(c, d, w, Lt, seed, t) {
 function drawNail(c, d, shape, w, Lt, seed, t, glossK = 1, amb = null) {
   const hw = w / 2, gsh = amb && amb.gs ? amb.gs * w * .16 : 0;
   if (amb) {   // sombra de contacto: la uña se apoya sobre el dedo, no flota
-    c.save(); c.shadowColor = 'rgba(40,15,10,.34)'; c.shadowBlur = Math.max(2, w * .13); c.shadowOffsetX = 0; c.shadowOffsetY = 0;
+    c.save(); c.shadowColor = 'rgba(40,15,10,.16)'; c.shadowBlur = Math.max(1.5, w * .07); c.shadowOffsetX = 0; c.shadowOffsetY = 0;
     c.fillStyle = '#000'; nailPath(c, w, Lt, shape); c.fill(); c.restore();
   }
   nailPath(c, w, Lt, shape);
@@ -2639,9 +2639,9 @@ function drawNail(c, d, shape, w, Lt, seed, t, glossK = 1, amb = null) {
     c.strokeStyle = 'rgba(0,0,0,.10)'; c.lineWidth = Math.max(1, w * .03); c.stroke();
     // exposición de la escena: en luz baja la uña se oscurece, en luz fuerte gana brillo
     const k = clamp((amb.lum - 140) / 140, -.6, .6);
-    if (k < 0) { c.fillStyle = `rgba(10,5,5,${-k * .42})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }
+    if (k < 0) { c.fillStyle = `rgba(10,5,5,${Math.min(.10, -k * .16)})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }
     else if (k > .25) { c.fillStyle = `rgba(255,250,245,${(k - .25) * .14})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }
-    if (amb.tl > .15) { c.fillStyle = `rgba(10,5,5,${Math.min(.3, (amb.tl - .15) * .5)})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }   // mano muy inclinada: la uña recibe menos luz
+    if (amb.tl > .15) { c.fillStyle = `rgba(10,5,5,${Math.min(.10, (amb.tl - .15) * .25)})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }   // mano muy inclinada: la uña recibe menos luz
   }
   c.restore();
   c.lineJoin = 'round';
@@ -3035,16 +3035,16 @@ function renderHands(t, now) {
         const nx = -g.dy, ny = g.dx;
         // topes de seguridad: la uña nunca se encoge de más, ni se aleja del dedo, ni se tuerce de más
         w = clamp(e.w * g.S, .7 * F.wk * g.S, (fi === 4 ? 1.25 : 1.5) * F.wk * g.S);
-        const ca = clamp(e.a * g.S, fi === 0 ? -.5 * w : -.4 * w, fi === 0 ? .5 * w : .4 * w), cb = clamp(e.b * g.S, -2.6 * w, .4 * w);
+        const ca = clamp(e.a * g.S, fi === 0 ? -.85 * w : -.4 * w, fi === 0 ? .85 * w : .4 * w), cb = clamp(e.b * g.S, -2.6 * w, .4 * w);
         ox = g.tip.x + nx * ca + g.dx * cb; oy = g.tip.y + ny * ca + g.dy * cb;
         const dmax = fi === 0 ? .55 : .3;   // la uña real casi siempre sigue el eje del dedo; la máscara solo corrige unos grados
         ang = g.th + clamp(e.d, -dmax, dmax);
-        Lnat = clamp(1.08 * e.L * g.S * clamp(g.fs / e.fs, .6, 1.15), (fi === 0 ? 1.0 : 1.15) * w, (fi === 4 ? 2.0 : 2.3) * w);   // 1.08: el modelo no incluye del todo el borde libre
+        Lnat = clamp((fi === 0 ? 1.12 : 1.08) * e.L * g.S * clamp(g.fs / e.fs, .6, 1.15), (fi === 0 ? 1.0 : 1.15) * w, (fi === 4 ? 2.0 : 2.3) * w);   // 1.08: el modelo no incluye del todo el borde libre
       } else {
         ox = g.dip.x + g.dx * .30 * g.L; oy = g.dip.y + g.dy * .30 * g.L; ang = g.th; w = F.wk * g.S; Lnat = g.Lb;
       }
       // filtro final: la posición sigue rápido a la mano, el tamaño casi no cambia
-      const OP = [3.5, .12, 3, 3];
+      const OP = [3.5, .12, 1.6, 1.5];
       const o = e.o || (e.o = { x: new OneEuro(OP[0], OP[1]), y: new OneEuro(OP[0], OP[1]), a: new OneEuro(OP[2], OP[3]), w: new OneEuro(.35, .01), L: new OneEuro(.35, .01), la: null });
       let an = ang;
       if (o.la != null) { while (an - o.la > Math.PI) an -= 2 * Math.PI; while (an - o.la < -Math.PI) an += 2 * Math.PI; }
