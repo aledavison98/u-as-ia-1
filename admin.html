@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Panel de tiendas · Nail Try-On</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="panel.css">
+<style>
+  #cropCv{width:100%;max-height:60vh;background:#111;border-radius:12px;touch-action:none;cursor:crosshair}
+  .cropGrid{display:grid;grid-template-columns:1fr 200px;gap:14px}
+  @media (max-width:700px){.cropGrid{grid-template-columns:1fr}}
+  #cropOut{width:120px;border-radius:10px;border:1px solid var(--line);background:#fff}
+  #cropNail{width:120px;height:190px}
+  .over{color:var(--bad);font-weight:650}
+</style>
+</head>
+<body>
+<header class="top"><b>Panel de tiendas</b><span class="sp"></span><span id="who" class="mute small"></span><button id="out" hidden>Salir</button></header>
+<main>
+  <section class="card" id="setup" hidden>
+    <h1>Falta conectar la base de datos</h1>
+    <p class="mute">Llena SUPABASE_URL y SUPABASE_ANON_KEY en config.js (ver LEEME-TIENDAS.md).</p>
+  </section>
+
+  <section class="card auth" id="auth" hidden>
+    <h1>Entrar</h1>
+    <form id="fIn" class="list">
+      <label>Correo<input id="inEmail" type="email" autocomplete="username" required></label>
+      <label>Contraseña<input id="inPass" type="password" autocomplete="current-password" required></label>
+      <button class="pri" type="submit">Entrar</button>
+    </form>
+  </section>
+
+  <section class="card" id="noadmin" hidden>
+    <h1>Esta cuenta no es administradora</h1>
+    <p class="mute">Corre la última línea de schema.sql con tu correo en Supabase.</p>
+  </section>
+
+  <div id="app" hidden style="display:grid;gap:16px">
+    <section class="card">
+      <div class="stats">
+        <div class="stat"><b id="kAct">0</b><span>Tiendas activas</span></div>
+        <div class="stat"><b id="kPen">0</b><span>Esperando aprobación</span></div>
+        <div class="stat"><b id="kMrr">$0</b><span>Ingreso mensual (cuotas activas)</span></div>
+        <div class="stat"><b id="kLate">0</b><span>Pago vencido</span></div>
+        <div class="stat"><b id="kUp">0</b><span>Fotos nuevas</span></div>
+      </div>
+    </section>
+    <div class="tabs" role="tablist">
+      <button data-t="pend" aria-selected="true">Pendientes</button>
+      <button data-t="stores" aria-selected="false">Tiendas</button>
+      <button data-t="ups" aria-selected="false">Fotos recibidas</button>
+      <button data-t="pays" aria-selected="false">Pagos</button>
+    </div>
+    <section class="card" id="v-pend"><h2>Tiendas esperando aprobación</h2><div class="list" id="pendList"></div></section>
+    <section class="card" id="v-stores" hidden>
+      <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Tiendas</h2><span class="sp" style="flex:1"></span><input id="q" placeholder="Buscar tienda, dueño o teléfono" style="max-width:260px"></div>
+      <div class="list" id="storeList"></div>
+    </section>
+    <section class="card" id="v-ups" hidden><h2>Fotos que mandaron las tiendas</h2><div class="list" id="upList"></div></section>
+    <section class="card" id="v-pays" hidden><h2>Pagos registrados</h2><div class="list" id="payList"></div></section>
+  </div>
+</main>
+
+<!-- Recortar un diseño -->
+<dialog id="crop">
+  <div class="dlg">
+    <div class="row"><h2 style="margin:0">Recortar diseño · <span id="cropStore"></span></h2><span style="flex:1"></span><button id="cropX">Cerrar</button></div>
+    <p class="mute small">1) Toca la <b>cutícula</b> (base de la uña). 2) Toca la <b>punta</b>. 3) Ajusta el ancho. Puedes volver a tocar para corregir.</p>
+    <div class="cropGrid">
+      <canvas id="cropCv"></canvas>
+      <div class="list">
+        <label>Ancho de la uña<input id="cropW" type="range" min="25" max="110" value="62"></label>
+        <canvas id="cropOut" width="300" height="480"></canvas>
+        <canvas id="cropNail" width="240" height="380" aria-label="Vista en la uña"></canvas>
+        <label>Nombre del diseño<input id="cropName" maxlength="40" placeholder="Pink chrome"></label>
+        <button class="pri" id="cropSave">Guardar en la tienda</button>
+        <button id="cropDl">Descargar recorte</button>
+        <label class="small">Otra foto<input id="cropFile" type="file" accept="image/*"></label>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="qrcode.js"></script>
+<script src="common.js"></script>
+<script>
+(() => {
+  'use strict';
+  const { $, el, sb, toast } = U;
+  const show = id => ['setup', 'auth', 'noadmin', 'app'].forEach(k => $(k).hidden = k !== id);
+  if (!U.ready) { show('setup'); return; }
+
+  let stores = [], notes = {}, pays = [], ups = [], tab = 'pend'; const opened = new Set();
+  $('fIn').onsubmit = async e => {
+    e.preventDefault();
+    const { error } = await sb.auth.signInWithPassword({ email: $('inEmail').value.trim(), password: $('inPass').value });
+    if (error) toast('Correo o contraseña incorrectos', true);
+  };
+  $('out').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { tab = b.dataset.t; document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-selected', x === b)); ['pend', 'stores', 'ups', 'pays'].forEach(k => $('v-' + k).hidden = k !== tab); });
+  $('q').oninput = () => drawStores();
+
+  sb.auth.onAuthStateChange(async (ev, session) => {
+    if (!session) { show('auth'); return; }
+    $('who').textContent = session.user.email; $('out').hidden = false;
+    const { data } = await sb.from('admins').select('user_id').eq('user_id', session.user.id).maybeSingle();
+    if (!data) { show('noadmin'); return; }
+    show('app'); loadAll();
+  });
+
+  const overdue = s => s.status === 'approved' && s.paid_until && s.paid_until < U.today();
+  const statusChip = s => {
+    if (overdue(s)) return el('span', { class: 'chip bad' }, 'Pago vencido');
+    return el('span', { class: 'chip ' + ({ approved: 'ok', pending: 'warn', suspended: 'bad', rejected: 'bad' }[s.status] || '') }, { approved: 'Activa', pending: 'Pendiente', suspended: 'Suspendida', rejected: 'Rechazada' }[s.status]);
+  };
+
+  async function loadAll() {
+    const [a, b, c, d] = await Promise.all([
+      sb.from('stores').select('*').order('created_at', { ascending: false }),
+      sb.from('store_notes').select('*'),
+      sb.from('payments').select('*').order('paid_on', { ascending: false }).limit(300),
+      sb.from('uploads').select('*').order('created_at', { ascending: false }).limit(200)
+    ]);
+    if (a.error) { toast(U.err(a.error), true); return; }
+    stores = a.data; notes = Object.fromEntries((b.data || []).map(n => [n.store_id, n.notes])); pays = c.data || []; ups = d.data || [];
+    const act = stores.filter(s => s.status === 'approved');
+    $('kAct').textContent = act.length; $('kPen').textContent = stores.filter(s => s.status === 'pending').length;
+    $('kMrr').textContent = U.money(act.reduce((t, s) => t + Number(s.monthly_fee || 0), 0)); $('kLate').textContent = stores.filter(overdue).length;
+    $('kUp').textContent = ups.filter(u => u.status === 'new').length;
+    drawPending(); drawStores(); drawUps(); drawPays();
+  }
+  const byId = id => stores.find(s => s.id === id) || { name: '¿?' };
+  const contact = s => el('dl', { class: 'kv' },
+    el('dt', {}, 'Dueño'), el('dd', {}, s.owner_name || '—'),
+    el('dt', {}, 'Teléfono'), el('dd', {}, s.phone ? el('a', { href: 'tel:' + s.phone.replace(/[^\d+]/g, '') }, s.phone) : '—'),
+    el('dt', {}, 'Correo'), el('dd', {}, s.email || '—'),
+    el('dt', {}, 'Dirección'), el('dd', {}, s.address ? el('a', { href: U.mapsUrl(s.address), target: '_blank', rel: 'noopener' }, s.address) : '—'),
+    el('dt', {}, 'Citas'), el('dd', {}, s.booking_url ? el('a', { href: s.booking_url, target: '_blank', rel: 'noopener' }, s.booking_url) : '—'),
+    el('dt', {}, 'Registro'), el('dd', {}, U.fmtDate(s.created_at)));
+
+  async function patch(s, row, msg) {
+    const { data, error } = await sb.from('stores').update(row).eq('id', s.id).select().single();
+    if (error) { toast(U.err(error), true); return null; }
+    Object.assign(s, data); toast(msg || 'Guardado'); loadAll(); return data;
+  }
+
+  function drawPending() {
+    const box = $('pendList'); box.innerHTML = '';
+    const P = stores.filter(s => s.status === 'pending');
+    if (!P.length) { box.append(el('p', { class: 'mute' }, 'No hay tiendas esperando.')); return; }
+    P.forEach(s => {
+      const fee = el('input', { type: 'number', min: 0, step: 1, value: 49, style: 'max-width:110px' });
+      const trial = el('input', { type: 'number', min: 0, step: 1, value: 14, style: 'max-width:90px' });
+      box.append(el('div', { class: 'item' },
+        el('div', { class: 'hd' }, el('b', {}, s.name), statusChip(s)), contact(s),
+        el('div', { class: 'row' }, el('label', {}, 'Cuota mensual $', fee), el('label', {}, 'Días de prueba', trial),
+          el('button', { class: 'pri', onclick: () => patch(s, { status: 'approved', monthly_fee: +fee.value || 0, paid_until: U.addDays(U.today(), +trial.value || 0) }, 'Tienda aprobada') }, 'Aprobar'),
+          el('button', { class: 'danger', onclick: () => patch(s, { status: 'rejected' }, 'Rechazada') }, 'Rechazar'))));
+    });
+  }
+
+  function drawStores() {
+    const box = $('storeList'); box.innerHTML = ''; const q = $('q').value.trim().toLowerCase();
+    const L = stores.filter(s => s.status !== 'pending' && (!q || [s.name, s.owner_name, s.phone, s.email, s.address].join(' ').toLowerCase().includes(q)));
+    if (!L.length) { box.append(el('p', { class: 'mute' }, 'Sin tiendas todavía.')); return; }
+    L.forEach(s => {
+      const body = el('div', { class: 'list', hidden: !opened.has(s.id) });
+      if (opened.has(s.id)) fillStore(s, body);
+      const head = el('div', { class: 'hd' }, el('b', {}, s.name), statusChip(s),
+        el('span', { class: 'mute small' }, U.money(s.monthly_fee) + '/mes · pagado hasta ', el('span', { class: overdue(s) ? 'over' : '' }, U.fmtDate(s.paid_until))),
+        el('span', { style: 'flex:1' }), el('button', { onclick: e => { body.hidden = !body.hidden; body.hidden ? opened.delete(s.id) : opened.add(s.id); e.target.textContent = body.hidden ? 'Abrir' : 'Cerrar'; if (!body.hidden && !body.childElementCount) fillStore(s, body); } }, opened.has(s.id) ? 'Cerrar' : 'Abrir'));
+      box.append(el('div', { class: 'item' }, head, body));
+    });
+  }
+
+  function fillStore(s, body) {
+    const url = U.tryOnUrl(s.slug);
+    // cuenta y pagos
+    const fee = el('input', { type: 'number', min: 0, step: 1, value: s.monthly_fee });
+    const until = el('input', { type: 'date', value: s.paid_until || '' });
+    const st = el('select', {}, ...[['approved', 'Activa'], ['suspended', 'Suspendida'], ['rejected', 'Rechazada'], ['pending', 'Pendiente']].map(([v, t]) => el('option', { value: v, selected: s.status === v }, t)));
+    const nt = el('textarea', { placeholder: 'Notas privadas (cómo paga, horario, a quién buscar...)' }); nt.value = notes[s.id] || '';
+    const pAmt = el('input', { type: 'number', min: 0, step: 1, value: s.monthly_fee }), pDate = el('input', { type: 'date', value: U.today() });
+    const pMeth = el('select', {}, ...['Zelle', 'Efectivo', 'Tarjeta', 'Cash App', 'Venmo', 'Otro'].map(m => el('option', {}, m)));
+    const pExt = el('input', { type: 'checkbox', checked: true, style: 'width:auto' });
+    const myPays = pays.filter(p => p.store_id === s.id);
+    const qr = U.qrCanvas(url, 360); qr.style.cssText = 'width:140px;height:140px;border-radius:10px;border:1px solid var(--line)';
+    body.append(
+      contact(s),
+      el('div', { class: 'qrwrap' }, qr, el('div', { class: 'list' }, el('p', { class: 'small mute', style: 'overflow-wrap:anywhere' }, url),
+        el('div', { class: 'row' }, el('a', { class: 'btn', href: url, target: '_blank', rel: 'noopener' }, 'Abrir probador'),
+          el('button', { onclick: async () => U.download(await U.poster(s.name, url), s.slug + '-poster.png') }, 'Póster'),
+          el('button', { onclick: async () => U.download(await U.canvasBlob(U.qrCanvas(url, 1200)), s.slug + '-qr.png') }, 'QR')))),
+      el('h2', {}, 'Cuenta'),
+      el('div', { class: 'grid2' }, el('label', {}, 'Estado', st), el('label', {}, 'Cuota mensual ($)', fee), el('label', {}, 'Pagado hasta', until)),
+      el('label', {}, 'Notas privadas', nt),
+      el('div', { class: 'row' }, el('button', { class: 'pri', onclick: async () => {
+        await patch(s, { status: st.value, monthly_fee: +fee.value || 0, paid_until: until.value || null });
+        await sb.from('store_notes').upsert({ store_id: s.id, notes: nt.value, updated_at: new Date().toISOString() });
+      } }, 'Guardar cuenta')),
+      el('h2', {}, 'Registrar pago'),
+      el('div', { class: 'grid2' }, el('label', {}, 'Monto ($)', pAmt), el('label', {}, 'Fecha', pDate), el('label', {}, 'Método', pMeth)),
+      el('label', { class: 'row', style: 'color:var(--ink)' }, pExt, 'Extender "pagado hasta" un mes'),
+      el('div', { class: 'row' }, el('button', { class: 'pri', onclick: async () => {
+        const { error } = await sb.from('payments').insert({ store_id: s.id, amount: +pAmt.value || 0, paid_on: pDate.value || U.today(), method: pMeth.value });
+        if (error) { toast(U.err(error), true); return; }
+        if (pExt.checked) await patch(s, { paid_until: U.addMonth(s.paid_until && s.paid_until > U.today() ? s.paid_until : U.today()) }, 'Pago registrado');
+        else { toast('Pago registrado'); loadAll(); }
+      } }, 'Registrar pago')),
+      el('p', { class: 'small mute' }, myPays.length ? 'Últimos pagos: ' + myPays.slice(0, 6).map(p => U.money(p.amount) + ' (' + U.fmtDate(p.paid_on) + ', ' + (p.method || '') + ')').join(' · ') : 'Sin pagos registrados.'),
+      el('h2', {}, 'Diseños de la tienda'),
+      designsBox(s),
+      el('div', { class: 'row' }, el('button', { class: 'pri', onclick: () => openCrop(s, null) }, 'Agregar diseño desde una foto'),
+        el('button', { class: 'danger', onclick: async () => {
+          if (!confirmBox('Borrar la tienda "' + s.name + '" con sus diseños y pagos. No se puede deshacer.')) return;
+          const { error } = await sb.from('stores').delete().eq('id', s.id); toast(error ? U.err(error) : 'Tienda borrada', !!error); loadAll();
+        } }, 'Borrar tienda')));
+  }
+  // confirmación dentro de la página (window.confirm no siempre funciona)
+  function confirmBox(msg) { return prompt(msg + '\n\nEscribe BORRAR para confirmar') === 'BORRAR'; }
+
+  function designsBox(s) {
+    const box = el('div', { class: 'thumbs' });
+    sb.from('designs').select('*').eq('store_id', s.id).order('sort').order('created_at').then(({ data }) => {
+      if (!data || !data.length) { box.append(el('p', { class: 'mute small' }, 'Sin diseños propios todavía.')); return; }
+      data.forEach(d => {
+        const act = el('button', { class: 'small', onclick: async () => { await sb.from('designs').update({ active: !d.active }).eq('id', d.id); d.active = !d.active; act.textContent = d.active ? 'Ocultar' : 'Mostrar'; img.style.opacity = d.active ? 1 : .35; } }, d.active ? 'Ocultar' : 'Mostrar');
+        const img = el('img', { src: U.publicDesignUrl(d.image_path), alt: d.name, loading: 'lazy', style: 'opacity:' + (d.active ? 1 : .35) });
+        const del = el('button', { class: 'small danger', onclick: async () => {
+          await sb.storage.from('designs').remove([d.image_path]); const { error } = await sb.from('designs').delete().eq('id', d.id);
+          toast(error ? U.err(error) : 'Diseño borrado', !!error); if (!error) tile.remove();
+        } }, 'Borrar');
+        const tile = el('div', { class: 'thumb' }, img, d.name, act, del); box.append(tile);
+      });
+    });
+    return box;
+  }
+
+  function drawUps() {
+    const box = $('upList'); box.innerHTML = '';
+    if (!ups.length) { box.append(el('p', { class: 'mute' }, 'Todavía no han mandado fotos.')); return; }
+    ups.forEach(u => {
+      const s = byId(u.store_id), img = el('img', { alt: '', style: 'width:110px;aspect-ratio:3/4;object-fit:cover;border-radius:10px;background:var(--soft)' });
+      sb.storage.from('uploads').createSignedUrl(u.path, 3600).then(({ data }) => { if (data) img.src = data.signedUrl; });
+      const set = async v => { const { error } = await sb.from('uploads').update({ status: v }).eq('id', u.id); if (!error) { u.status = v; drawUps(); loadAll(); } };
+      box.append(el('div', { class: 'item' }, el('div', { class: 'row', style: 'align-items:flex-start' }, img,
+        el('div', { class: 'list', style: 'flex:1;min-width:180px' }, el('div', { class: 'hd' }, el('b', {}, s.name), el('span', { class: 'chip ' + (u.status === 'new' ? 'warn' : u.status === 'done' ? 'ok' : 'bad') }, { new: 'Nueva', done: 'Hecha', rejected: 'Descartada' }[u.status])),
+          el('span', { class: 'small mute' }, U.fmtDate(u.created_at)), u.note ? el('p', {}, '“' + u.note + '”') : null,
+          el('div', { class: 'row' }, el('button', { class: 'pri', onclick: () => openCrop(s, u) }, 'Recortar diseños'),
+            el('button', { onclick: () => set('done') }, 'Marcar hecha'), el('button', { onclick: () => set('rejected') }, 'Descartar'))))));
+    });
+  }
+  function drawPays() {
+    const box = $('payList'); box.innerHTML = '';
+    const m = U.today().slice(0, 7), month = pays.filter(p => String(p.paid_on).startsWith(m)).reduce((t, p) => t + Number(p.amount), 0);
+    box.append(el('p', {}, 'Cobrado este mes: ', el('b', {}, U.money(month))));
+    pays.forEach(p => box.append(el('div', { class: 'item' }, el('div', { class: 'hd' }, el('b', {}, U.money(p.amount)), el('span', {}, byId(p.store_id).name), el('span', { class: 'mute small' }, U.fmtDate(p.paid_on) + ' · ' + (p.method || ''))))));
+  }
+
+  /* ───────── Recorte: base y punta de la uña → imagen derecha con la punta arriba ───────── */
+  const C = { store: null, up: null, img: null, pts: [], k: 1 };
+  const cv = $('cropCv'), g = cv.getContext('2d');
+  $('cropX').onclick = () => $('crop').close();
+  async function openCrop(s, u) {
+    C.store = s; C.up = u; C.img = null; C.pts = []; $('cropStore').textContent = s.name; $('cropName').value = '';
+    $('crop').showModal(); g.clearRect(0, 0, cv.width, cv.height);
+    if (u) { const { data, error } = await sb.storage.from('uploads').download(u.path); if (error) { toast(U.err(error), true); return; } loadImg(data); }
+  }
+  $('cropFile').onchange = () => { const f = $('cropFile').files[0]; if (f) loadImg(f); };
+  async function loadImg(blob) {
+    try { const bmp = await createImageBitmap(blob); C.img = bmp; C.pts = []; const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)); C.k = k; cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k); drawCrop(); }
+    catch (e) { toast('No pude abrir esa foto (prueba JPG o PNG).', true); }
+  }
+  cv.onpointerdown = e => {
+    if (!C.img) return; const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * cv.width / r.width / C.k, y = (e.clientY - r.top) * cv.height / r.height / C.k;
+    if (C.pts.length >= 2) C.pts = []; C.pts.push({ x, y }); drawCrop();
+  };
+  $('cropW').oninput = drawCrop;
+  function rect() {
+    if (C.pts.length < 2) return null; const [B, T] = C.pts, L = Math.hypot(T.x - B.x, T.y - B.y); if (L < 8) return null;
+    return { B, T, L, w: L * $('cropW').value / 100, dx: (B.x - T.x) / L, dy: (B.y - T.y) / L };
+  }
+  function cropCanvas() {
+    const R = rect(); if (!R) return null;
+    const ow = 300, oh = Math.round(300 * R.L / R.w), o = document.createElement('canvas'); o.width = ow; o.height = Math.min(oh, 1200); const c = o.getContext('2d');
+    c.translate(ow / 2, 0); c.scale(ow / R.w, ow / R.w); c.rotate(Math.PI / 2 - Math.atan2(R.dy, R.dx)); c.translate(-R.T.x, -R.T.y); c.drawImage(C.img, 0, 0);
+    return o;
+  }
+  function drawCrop() {
+    if (!C.img) return; g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(C.img, 0, 0, cv.width, cv.height); g.scale(C.k, C.k);
+    g.lineWidth = 3 / C.k;
+    C.pts.forEach((p, i) => { g.fillStyle = i ? '#ff4f8b' : '#ffd43b'; g.beginPath(); g.arc(p.x, p.y, 9 / C.k, 0, 7); g.fill(); });
+    const R = rect();
+    if (R) { const nx = -R.dy * R.w / 2, ny = R.dx * R.w / 2; g.strokeStyle = '#ff4f8b'; g.beginPath(); g.moveTo(R.B.x + nx, R.B.y + ny); g.lineTo(R.T.x + nx, R.T.y + ny); g.lineTo(R.T.x - nx, R.T.y - ny); g.lineTo(R.B.x - nx, R.B.y - ny); g.closePath(); g.stroke(); }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    const o = cropCanvas(), oc = $('cropOut'), og = oc.getContext('2d'); og.clearRect(0, 0, oc.width, oc.height);
+    const nc = $('cropNail'), ng = nc.getContext('2d'); ng.clearRect(0, 0, nc.width, nc.height);
+    if (!o) return; oc.height = Math.round(oc.width * o.height / o.width); og.drawImage(o, 0, 0, oc.width, oc.height);
+    // vista en forma de uña almendra
+    const w = 130, L = 300, x0 = (nc.width - w) / 2, y0 = 40; ng.save(); ng.beginPath();
+    ng.moveTo(x0, y0 + L); ng.lineTo(x0, y0 + L * .38); ng.bezierCurveTo(x0, y0 + L * .12, x0 + w * .3, y0, x0 + w / 2, y0); ng.bezierCurveTo(x0 + w * .7, y0, x0 + w, y0 + L * .12, x0 + w, y0 + L * .38); ng.lineTo(x0 + w, y0 + L * .92);
+    ng.quadraticCurveTo(x0 + w, y0 + L, x0 + w / 2, y0 + L); ng.quadraticCurveTo(x0, y0 + L, x0, y0 + L * .92); ng.closePath(); ng.clip();
+    ng.drawImage(o, x0 - 3, y0 - 3, w + 6, L + 6); ng.restore();
+  }
+  $('cropDl').onclick = async () => { const o = cropCanvas(); if (!o) { toast('Marca la cutícula y la punta'); return; } U.download(await U.canvasBlob(o, 'image/jpeg', .92), ($('cropName').value || 'diseno').replace(/[^\w-]+/g, '-') + '.jpg'); };
+  $('cropSave').onclick = async () => {
+    const o = cropCanvas(); if (!o) { toast('Marca la cutícula y la punta'); return; }
+    const name = $('cropName').value.trim(); if (!name) { toast('Ponle nombre al diseño'); return; }
+    const b = $('cropSave'); b.disabled = true;
+    const blob = await U.canvasBlob(o, 'image/jpeg', .9), path = `${C.store.id}/${crypto.randomUUID()}.jpg`;
+    const up = await sb.storage.from('designs').upload(path, blob, { contentType: 'image/jpeg' });
+    if (up.error) { b.disabled = false; toast(U.err(up.error), true); return; }
+    const { error } = await sb.from('designs').insert({ store_id: C.store.id, name, image_path: path });
+    b.disabled = false; toast(error ? U.err(error) : 'Diseño guardado en ' + C.store.name, !!error);
+    if (!error) { C.pts = []; $('cropName').value = ''; drawCrop(); }
+  };
+})();
+</script>
+</body>
+</html>

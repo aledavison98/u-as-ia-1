@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Terms and Privacy · Nail Try-On</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<header class="top"><b>Nail Try-On · Terms and Privacy</b></header>
+<main>
+<section class="card">
+<h1>Terms and Privacy</h1>
+<p class="mute small">Last updated: December 2026</p>
+
+<h2>What the service does</h2>
+<p>Nail Try-On gives a salon a web page and a QR code. Clients open the page on their phone and see nail designs on their own hand using the phone camera.</p>
+
+<h2>Client privacy (people who scan the QR)</h2>
+<p>The camera image is processed on the client's phone. We do not record, store or upload the client's camera image, photos or video. We count anonymous visits, designs tried and booking taps per salon, without names, phone numbers or images.</p>
+
+<h2>Salon accounts</h2>
+<p>A salon account stores: salon name, owner name, email, phone, address, booking link, the photos the salon sends us, the designs we prepare from them and payment records. We use this only to run the service, contact the salon and give support. We do not sell this information.</p>
+<p>Accounts are reviewed before activation. We may decline or pause an account.</p>
+
+<h2>Photos the salon sends</h2>
+<p>The salon confirms it owns the photos it uploads or has permission to use them, and allows us to cut out the designs and show them in that salon's try-on. The salon can ask us to remove any design at any time.</p>
+
+<h2>Subscription</h2>
+<p>The service is billed monthly at the price agreed when the account is activated. If a payment is more than 7 days late, the salon's try-on page may pause until it is paid. The salon can cancel at any time; the service stays on until the end of the paid month.</p>
+
+<h2>Accuracy</h2>
+<p>The try-on is a visual preview. The final result at the salon may look different because of lighting, nail shape and the technician's work.</p>
+
+<h2>Contact</h2>
+<p id="contact" class="mute">Contact the team that set up your account.</p>
+</section>
+</main>
+<script src="config.js"></script>
+<script>
+  const s = (window.APP_CONFIG || {}).SUPPORT || {};
+  const t = [s.name, s.phone, s.email].filter(Boolean).join(' · ');
+  if (t) document.getElementById('contact').textContent = t;
+</script>
+</body>
+</html>

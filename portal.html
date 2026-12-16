@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Salon Portal · Nail Try-On</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<header class="top"><b>Nail Try-On · Salon Portal</b><span class="sp"></span><span id="who" class="mute small"></span><button id="out" hidden>Sign out</button></header>
+<main id="app">
+  <section class="card" id="setup" hidden>
+    <h1>Almost ready</h1>
+    <p class="mute">The salon portal is being set up. Please check back soon.</p>
+  </section>
+
+  <!-- Entrar / crear cuenta -->
+  <section class="card auth" id="auth" hidden>
+    <div class="tabs" role="tablist" style="margin-bottom:14px">
+      <button id="tIn" role="tab" aria-selected="true">Sign in</button>
+      <button id="tUp" role="tab" aria-selected="false">Create salon account</button>
+    </div>
+    <form id="fIn" class="list" autocomplete="on">
+      <label>Email<input id="inEmail" type="email" autocomplete="username" required></label>
+      <label>Password<input id="inPass" type="password" autocomplete="current-password" required minlength="8"></label>
+      <button class="pri" type="submit">Sign in</button>
+      <button type="button" id="forgot" class="small">Forgot password?</button>
+    </form>
+    <form id="fUp" class="list" hidden autocomplete="on">
+      <label>Salon name<input id="upStore" required maxlength="60"></label>
+      <label>Owner name<input id="upOwner" required maxlength="80" autocomplete="name"></label>
+      <label>Phone<input id="upPhone" type="tel" required maxlength="30" autocomplete="tel"></label>
+      <label>Salon address<input id="upAddr" required maxlength="200" autocomplete="street-address"></label>
+      <label>Booking link (optional)<input id="upBook" type="url" placeholder="https://..." maxlength="300"></label>
+      <label>Email<input id="upEmail" type="email" required autocomplete="username"></label>
+      <label>Password (8+ characters)<input id="upPass" type="password" required minlength="8" autocomplete="new-password"></label>
+      <label class="row" style="color:var(--ink)"><input id="upTerms" type="checkbox" required style="width:auto"> I agree to the <a href="terms.html" target="_blank" rel="noopener">terms and privacy</a>.</label>
+      <button class="pri" type="submit">Create account</button>
+      <p class="mute small">We review every salon before activating it. You will get your QR code once approved.</p>
+    </form>
+  </section>
+
+  <!-- Esperando aprobación / suspendida -->
+  <section class="card" id="wait" hidden>
+    <h1 id="waitT">Thanks! We're reviewing your salon</h1>
+    <p class="mute" id="waitP">We'll contact you to activate your account. Once approved, your QR code shows up here.</p>
+    <p class="small" id="support"></p>
+  </section>
+
+  <!-- Tienda aprobada -->
+  <div id="ok" hidden style="display:grid;gap:16px">
+    <section class="card">
+      <h1 id="sName"></h1>
+      <p class="mute small" id="sPlan"></p>
+      <div class="qrwrap" style="margin-top:10px">
+        <canvas id="qr" width="512" height="512" aria-label="QR code for your salon's try-on"></canvas>
+        <div class="list">
+          <p>Print this code and put it at your front desk. Clients scan it and try your designs on their own hand.</p>
+          <p class="small mute" id="link" style="overflow-wrap:anywhere"></p>
+          <div class="row">
+            <button class="pri" id="dlPoster">Download poster</button>
+            <button id="dlQr">Download QR</button>
+            <button id="copy">Copy link</button>
+            <a class="btn" id="open" target="_blank" rel="noopener">Open try-on</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Last 30 days</h2>
+      <div class="stats">
+        <div class="stat"><b id="stO">0</b><span>Times opened</span></div>
+        <div class="stat"><b id="stT">0</b><span>Designs tried</span></div>
+        <div class="stat"><b id="stB">0</b><span>Booking taps</span></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Your designs</h2>
+      <p class="mute small">Designs made from your photos show first. Then pick which catalog designs you also want to offer. If you pick none, your clients see only your own designs (or the full catalog while you have none).</p>
+      <div class="thumbs" id="own"></div>
+      <h2 style="margin-top:16px">Catalog</h2>
+      <div class="thumbs" id="cat"></div>
+      <div class="row" style="margin-top:12px"><button class="pri" id="saveCat">Save selection</button><span class="mute small" id="catN"></span></div>
+    </section>
+
+    <section class="card">
+      <h2>Send us photos of your work</h2>
+      <p class="mute small">Upload clear photos of nails you have done (good light, nails in focus). We cut out the designs and add them to your try-on.</p>
+      <div class="list">
+        <input id="files" type="file" accept="image/*" multiple>
+        <label>Note (optional)<textarea id="note" maxlength="300" placeholder="Example: add the pink chrome and the french with gold line"></textarea></label>
+        <div class="row"><button class="pri" id="send">Send photos</button><span class="mute small" id="sendSt"></span></div>
+      </div>
+      <div class="thumbs" id="ups" style="margin-top:12px"></div>
+    </section>
+
+    <section class="card">
+      <h2>Salon info</h2>
+      <div class="grid2">
+        <label>Salon name<input id="eName" maxlength="60"></label>
+        <label>Owner name<input id="eOwner" maxlength="80"></label>
+        <label>Phone<input id="ePhone" type="tel" maxlength="30"></label>
+        <label>Address<input id="eAddr" maxlength="200"></label>
+        <label>Booking link<input id="eBook" type="url" placeholder="https://..." maxlength="300"></label>
+      </div>
+      <div class="row" style="margin-top:12px"><button class="pri" id="saveInfo">Save</button></div>
+    </section>
+  </div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="qrcode.js"></script>
+<script src="common.js"></script>
+<script>
+(() => {
+  'use strict';
+  const { $, el, sb, toast } = U;
+  let user = null, store = null;
+  const show = id => ['setup', 'auth', 'wait', 'ok'].forEach(k => $(k).hidden = k !== id);
+  const sup = U.cfg.SUPPORT || {};
+  $('support').textContent = [sup.name, sup.phone, sup.email].filter(Boolean).join(' · ');
+
+  if (!U.ready) { show('setup'); return; }
+
+  // pestañas entrar / crear
+  const tab = up => { $('tIn').setAttribute('aria-selected', !up); $('tUp').setAttribute('aria-selected', up); $('fIn').hidden = up; $('fUp').hidden = !up; };
+  $('tIn').onclick = () => tab(false); $('tUp').onclick = () => tab(true);
+  if (location.hash === '#signup') tab(true);
+
+  $('fIn').onsubmit = async e => {
+    e.preventDefault(); const b = e.submitter; b.disabled = true;
+    const { error } = await sb.auth.signInWithPassword({ email: $('inEmail').value.trim(), password: $('inPass').value });
+    b.disabled = false; if (error) toast(error.message === 'Email not confirmed' ? 'Please confirm your email first (check your inbox).' : 'Wrong email or password.', true);
+  };
+  $('forgot').onclick = async () => {
+    const em = $('inEmail').value.trim(); if (!em) { toast('Type your email first.'); return; }
+    const { error } = await sb.auth.resetPasswordForEmail(em, { redirectTo: location.href.split('#')[0] });
+    toast(error ? U.err(error) : 'We sent you an email to reset your password.', !!error);
+  };
+  $('fUp').onsubmit = async e => {
+    e.preventDefault(); const b = e.submitter; b.disabled = true;
+    const meta = { store_name: $('upStore').value.trim(), owner_name: $('upOwner').value.trim(), phone: $('upPhone').value.trim(), address: $('upAddr').value.trim(), booking_url: $('upBook').value.trim() };
+    if (meta.booking_url && !/^https:\/\//.test(meta.booking_url)) { toast('The booking link must start with https://', true); b.disabled = false; return; }
+    const { data, error } = await sb.auth.signUp({ email: $('upEmail').value.trim(), password: $('upPass').value, options: { data: meta, emailRedirectTo: location.href.split('#')[0] } });
+    b.disabled = false;
+    if (error) { toast(U.err(error), true); return; }
+    if (!data.session) { show('wait'); $('waitT').textContent = 'Check your email'; $('waitP').textContent = 'We sent you a link to confirm your email. After that, sign in here.'; }
+  };
+  $('out').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+
+  async function ensureStore() {
+    let { data, error } = await sb.from('stores').select('*').eq('owner', user.id).maybeSingle();
+    if (error) throw error;
+    if (data) return data;
+    const m = user.user_metadata || {};
+    const row = { owner: user.id, slug: U.slugify(m.store_name), name: (m.store_name || 'My salon').slice(0, 60), owner_name: m.owner_name || null, email: user.email, phone: m.phone || null, address: m.address || null, booking_url: /^https:\/\//.test(m.booking_url || '') ? m.booking_url : null };
+    ({ data, error } = await sb.from('stores').insert(row).select().single());
+    if (error) throw error;
+    return data;
+  }
+
+  async function render() {
+    $('who').textContent = user.email; $('out').hidden = false;
+    const adm = await sb.from('admins').select('user_id').eq('user_id', user.id).maybeSingle();
+    if (adm.data) { show('wait'); $('waitT').textContent = 'This is the admin account'; $('waitP').textContent = 'Use the admin panel (admin.html) to manage salons.'; return; }
+    try { store = await ensureStore(); } catch (e) { toast('Could not load your salon: ' + U.err(e), true); return; }
+    if (store.status !== 'approved') {
+      show('wait');
+      if (store.status === 'suspended') { $('waitT').textContent = 'Your salon is paused'; $('waitP').textContent = 'Your try-on is turned off for now. Please contact us to turn it back on.'; }
+      if (store.status === 'rejected') { $('waitT').textContent = 'We could not approve this account'; $('waitP').textContent = 'Please contact us if you think this is a mistake.'; }
+      return;
+    }
+    show('ok');
+    const url = U.tryOnUrl(store.slug);
+    $('sName').textContent = store.name;
+    $('sPlan').textContent = (store.monthly_fee > 0 ? 'Plan: ' + U.money(store.monthly_fee) + '/month · ' : '') + (store.paid_until ? 'Active until ' + U.fmtDate(store.paid_until) : 'Active');
+    $('link').textContent = url; $('open').href = url;
+    const q = U.qrCanvas(url, 512); const c = $('qr'); c.width = q.width; c.height = q.height; c.getContext('2d').drawImage(q, 0, 0);
+    $('copy').onclick = async () => { try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch (e) { toast(url); } };
+    $('dlQr').onclick = async () => U.download(await U.canvasBlob(U.qrCanvas(url, 1200)), store.slug + '-qr.png');
+    $('dlPoster').onclick = async () => U.download(await U.poster(store.name, url), store.slug + '-poster.png');
+    $('eName').value = store.name || ''; $('eOwner').value = store.owner_name || ''; $('ePhone').value = store.phone || ''; $('eAddr').value = store.address || ''; $('eBook').value = store.booking_url || '';
+    loadStats(); loadDesigns(); loadUploads();
+  }
+
+  async function loadStats() {
+    const { data } = await sb.from('store_stats').select('opens,tries,books').eq('store_id', store.id).gte('day', U.addDays(U.today(), -30));
+    const t = (data || []).reduce((a, r) => ({ o: a.o + r.opens, t: a.t + r.tries, b: a.b + r.books }), { o: 0, t: 0, b: 0 });
+    $('stO').textContent = t.o; $('stT').textContent = t.t; $('stB').textContent = t.b;
+  }
+
+  let picked = new Set();
+  async function loadDesigns() {
+    const { data: own } = await sb.from('designs').select('id,name,image_path,active').eq('store_id', store.id).order('sort').order('created_at');
+    const o = $('own'); o.innerHTML = '';
+    (own || []).filter(d => d.active).forEach(d => o.append(el('div', { class: 'thumb' }, el('img', { src: U.publicDesignUrl(d.image_path), alt: d.name, loading: 'lazy' }), d.name)));
+    if (!o.children.length) o.append(el('p', { class: 'mute small' }, 'No designs from your photos yet. Send us photos below.'));
+    picked = new Set(store.builtin_designs || []);
+    const cat = await catalog(), box = $('cat'); box.innerHTML = '';
+    cat.forEach(d => {
+      const b = el('div', { class: 'thumb pick', role: 'button', tabindex: 0, 'aria-pressed': picked.has(d.id) }, el('img', { src: d.img, alt: '', loading: 'lazy' }), d.name);
+      const t = () => { picked.has(d.id) ? picked.delete(d.id) : picked.add(d.id); b.setAttribute('aria-pressed', picked.has(d.id)); $('catN').textContent = picked.size + ' selected'; };
+      b.onclick = t; b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); t(); } };
+      box.append(b);
+    });
+    $('catN').textContent = picked.size + ' selected';
+  }
+  async function catalog() {
+    const out = [];
+    try { const j = await (await fetch('builtin.json', { cache: 'no-cache' })).json(); j.forEach(d => out.push({ id: d.id, name: d.name, img: 'swatches/' + d.id + '.png' })); } catch (e) {}
+    try { const r = await fetch('catalog.json', { cache: 'no-cache' }); if (r.ok) (await r.json()).designs.forEach(d => out.push({ id: 'cat:' + d.id, name: d.name, img: 'catalog/' + d.file })); } catch (e) {}
+    return out;
+  }
+  $('saveCat').onclick = async () => {
+    const { error } = await sb.from('stores').update({ builtin_designs: [...picked] }).eq('id', store.id);
+    toast(error ? 'Could not save: ' + U.err(error) : 'Saved. Your clients will see this selection.', !!error);
+    if (!error) store.builtin_designs = [...picked];
+  };
+
+  async function loadUploads() {
+    const { data } = await sb.from('uploads').select('*').eq('store_id', store.id).order('created_at', { ascending: false }).limit(30);
+    const box = $('ups'); box.innerHTML = '';
+    for (const u of data || []) {
+      const st = { new: 'Received', done: 'Added', rejected: 'Not used' }[u.status];
+      const im = el('img', { alt: '', loading: 'lazy' }); box.append(el('div', { class: 'thumb' }, im, st));
+      sb.storage.from('uploads').createSignedUrl(u.path, 3600).then(({ data }) => { if (data) im.src = data.signedUrl; });
+    }
+  }
+  $('send').onclick = async () => {
+    const fs = [...$('files').files]; if (!fs.length) { toast('Choose at least one photo.'); return; }
+    if (fs.length > 20) { toast('Up to 20 photos at a time.', true); return; }
+    const b = $('send'); b.disabled = true; let ok = 0;
+    for (const [i, f] of fs.entries()) {
+      $('sendSt').textContent = `Sending ${i + 1} of ${fs.length}…`;
+      const sm = await U.shrink(f);
+      const ext = sm ? sm.ext : ((f.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg');
+      const path = `${store.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const up = await sb.storage.from('uploads').upload(path, sm ? sm.blob : f, { contentType: sm ? sm.type : f.type || 'image/jpeg' });
+      if (up.error) { toast('A photo could not be sent: ' + U.err(up.error), true); continue; }
+      const { error } = await sb.from('uploads').insert({ store_id: store.id, path, note: $('note').value.trim() || null });
+      if (!error) ok++;
+    }
+    b.disabled = false; $('sendSt').textContent = ''; $('files').value = ''; $('note').value = '';
+    toast(ok ? `${ok} photo${ok > 1 ? 's' : ''} sent. We'll add the designs soon.` : 'Nothing was sent.', !ok);
+    loadUploads();
+  };
+  $('saveInfo').onclick = async () => {
+    const book = $('eBook').value.trim();
+    if (book && !/^https:\/\//.test(book)) { toast('The booking link must start with https://', true); return; }
+    const row = { name: $('eName').value.trim() || store.name, owner_name: $('eOwner').value.trim() || null, phone: $('ePhone').value.trim() || null, address: $('eAddr').value.trim() || null, booking_url: book || null };
+    const { data, error } = await sb.from('stores').update(row).eq('id', store.id).select().single();
+    if (error) { toast('Could not save: ' + U.err(error), true); return; }
+    store = data; $('sName').textContent = store.name; toast('Saved');
+  };
+
+  sb.auth.onAuthStateChange((ev, session) => {
+    const u = session && session.user;
+    if (u && (!user || user.id !== u.id)) { user = u; render(); }
+    if (!u && ev !== 'INITIAL_SESSION') { user = null; show('auth'); }
+    if (ev === 'PASSWORD_RECOVERY') {
+      showReset();
+    }
+  });
+  sb.auth.getSession().then(({ data }) => { if (!data.session) show('auth'); });
+
+  function showReset() {
+    const d = el('dialog', {}, el('form', { class: 'dlg', method: 'dialog' },
+      el('h2', {}, 'Choose a new password'), el('label', {}, 'New password', el('input', { id: 'np', type: 'password', minlength: 8, required: true, autocomplete: 'new-password' })),
+      el('button', { class: 'pri', type: 'submit' }, 'Save password')));
+    d.querySelector('form').onsubmit = async e => {
+      e.preventDefault(); const { error } = await sb.auth.updateUser({ password: d.querySelector('#np').value });
+      toast(error ? U.err(error) : 'Password updated', !!error); if (!error) d.close();
+    };
+    document.body.append(d); d.showModal();
+  }
+})();
+</script>
+</body>
+</html>

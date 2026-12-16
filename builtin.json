@@ -1,0 +1,172 @@
+[
+ {
+  "id": "aura-rosa",
+  "name": "Pink aura",
+  "group": "art"
+ },
+ {
+  "id": "aura-lila",
+  "name": "Lilac aura",
+  "group": "art"
+ },
+ {
+  "id": "aura-azul",
+  "name": "Blue aura",
+  "group": "art"
+ },
+ {
+  "id": "glazed",
+  "name": "Glazed donut",
+  "group": "art"
+ },
+ {
+  "id": "french",
+  "name": "Classic French",
+  "group": "art"
+ },
+ {
+  "id": "micro-french",
+  "name": "Micro French",
+  "group": "art"
+ },
+ {
+  "id": "french-cromo",
+  "name": "Chrome French",
+  "group": "art"
+ },
+ {
+  "id": "french-rosa",
+  "name": "Pink French",
+  "group": "art"
+ },
+ {
+  "id": "ombre-rosa",
+  "name": "Blush ombré",
+  "group": "art"
+ },
+ {
+  "id": "ombre-atardecer",
+  "name": "Sunset",
+  "group": "art"
+ },
+ {
+  "id": "cromo-plata",
+  "name": "Silver chrome",
+  "group": "art"
+ },
+ {
+  "id": "cromo-rosa",
+  "name": "Rosé chrome",
+  "group": "art"
+ },
+ {
+  "id": "glitter-oro",
+  "name": "Gold glitter",
+  "group": "art"
+ },
+ {
+  "id": "glitter-ombre",
+  "name": "Glitter fade",
+  "group": "art"
+ },
+ {
+  "id": "ojo-gato",
+  "name": "Velvet violet",
+  "group": "art"
+ },
+ {
+  "id": "ojo-gato-verde",
+  "name": "Velvet emerald",
+  "group": "art"
+ },
+ {
+  "id": "tortuga",
+  "name": "Tortoiseshell",
+  "group": "art"
+ },
+ {
+  "id": "leopardo",
+  "name": "Leopard",
+  "group": "art"
+ },
+ {
+  "id": "marmol",
+  "name": "Marble",
+  "group": "art"
+ },
+ {
+  "id": "marmol-oro",
+  "name": "Gold marble",
+  "group": "art"
+ },
+ {
+  "id": "estrellas",
+  "name": "Starry night",
+  "group": "art"
+ },
+ {
+  "id": "corazones",
+  "name": "Cherry hearts",
+  "group": "art"
+ },
+ {
+  "id": "cuadros",
+  "name": "Checkerboard",
+  "group": "art"
+ },
+ {
+  "id": "rojo",
+  "name": "Cherry red",
+  "group": "col"
+ },
+ {
+  "id": "vino",
+  "name": "Burgundy",
+  "group": "col"
+ },
+ {
+  "id": "chocolate",
+  "name": "Chocolate",
+  "group": "col"
+ },
+ {
+  "id": "fresa",
+  "name": "Strawberry milk",
+  "group": "col"
+ },
+ {
+  "id": "nude",
+  "name": "Nude",
+  "group": "col"
+ },
+ {
+  "id": "blanco",
+  "name": "Milky white",
+  "group": "col"
+ },
+ {
+  "id": "azul-bebe",
+  "name": "Baby blue",
+  "group": "col"
+ },
+ {
+  "id": "salvia",
+  "name": "Sage",
+  "group": "col"
+ },
+ {
+  "id": "teal",
+  "name": "Deep teal",
+  "group": "col"
+ },
+ {
+  "id": "lila",
+  "name": "Lilac",
+  "group": "col"
+ },
+ {
+  "id": "negro-mate",
+  "name": "Matte black",
+  "group": "col"
+ }
+]

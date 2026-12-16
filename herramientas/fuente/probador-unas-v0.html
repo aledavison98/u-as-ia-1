@@ -1,0 +1,1516 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0e0c11">
+<link rel="icon" href="data:,">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Nail Try-On</title>
+<style>
+:root{
+  --bg:#0e0c11; --ink:#f6f2f7; --mut:#b7aebd; --line:rgba(255,255,255,.14);
+  --glass:rgba(16,13,20,.74); --brand:#ff4f8b; --brand-ink:#fff; --ok:#5fe3a1; --warn:#ffcf5a;
+  --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
+  --sal:env(safe-area-inset-left,0px); --sar:env(safe-area-inset-right,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow:hidden;
+  -webkit-user-select:none;user-select:none;touch-action:manipulation}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+
+#stage{position:fixed;inset:0;background:#000}
+#cv{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;background:#000}
+#cam{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+
+#top{position:fixed;left:0;right:0;top:0;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;
+  padding:calc(var(--sat) + 10px) max(14px,var(--sar)) 10px max(14px,var(--sal));
+  background:linear-gradient(#000a,#0000);z-index:5}
+#salon{flex:1;min-width:0;font-weight:650;letter-spacing:.01em;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#status{order:3;flex-basis:100%;min-width:0;font-size:13px;color:#e4dde8;display:flex;align-items:center;gap:8px;text-shadow:0 1px 6px #000a}
+#btnLog.on,#btnRecV.on{background:#ff3355;color:#fff}
+#status i{width:8px;height:8px;border-radius:50%;background:var(--warn);flex:none}
+#status.ok i{background:var(--ok)}
+#status span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tbtn{width:40px;height:40px;border-radius:50%;background:var(--glass);border:1px solid var(--line);display:grid;place-items:center;flex:none;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.tbtn svg{width:20px;height:20px}
+.tbtn[hidden]{display:none}
+#rec.warm b{animation:rp 1s infinite}
+
+#panel{position:fixed;left:0;right:0;bottom:0;z-index:5;
+  padding:8px 0 calc(var(--sab) + 10px);
+  background:var(--glass);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line);
+  border-radius:20px 20px 0 0}
+#tabs{display:flex;gap:6px;padding:0 max(14px,var(--sar)) 8px max(14px,var(--sal))}
+.tab{padding:7px 13px;border-radius:999px;font-size:13px;color:var(--mut);border:1px solid transparent}
+.tab[aria-selected=true]{color:var(--brand-ink);background:var(--brand)}
+#chips{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;padding:4px max(14px,var(--sar)) 8px max(14px,var(--sal));
+  scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#chips::-webkit-scrollbar{display:none}
+.chip{flex:none;width:66px;display:flex;flex-direction:column;align-items:center;gap:5px;scroll-snap-align:start;color:var(--mut);font-size:11px;line-height:1.15;text-align:center}
+.chip .sw{width:52px;height:58px;border-radius:14px;background:#ffffff0d;border:1.5px solid var(--line);display:grid;place-items:center;overflow:hidden}
+.chip canvas{width:50px;height:56px;display:block}
+.chip[aria-pressed=true] .sw{border-color:var(--brand);box-shadow:0 0 0 2px #ff4f8b44}
+.chip[aria-pressed=true]{color:var(--ink)}
+.chip span{max-width:66px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.3em}
+#actions{display:flex;align-items:center;gap:12px;padding:4px max(14px,var(--sar)) 0 max(14px,var(--sal))}
+#book{flex:1;height:46px;border-radius:14px;background:var(--brand);color:var(--brand-ink);font-weight:650;font-size:15px}
+#rec{width:54px;height:54px;border-radius:50%;border:3px solid #fff;display:grid;place-items:center;position:relative;flex:none;background:none}
+#rec b{width:38px;height:38px;border-radius:50%;background:#ff3b4e;display:block;transition:all .15s}
+#rec.on b{width:22px;height:22px;border-radius:6px}
+#rec svg{position:absolute;inset:-6px;width:calc(100% + 12px);height:calc(100% + 12px);transform:rotate(-90deg);pointer-events:none}
+#rec circle{fill:none;stroke:var(--brand);stroke-width:3;stroke-dasharray:213.6;stroke-dashoffset:213.6;stroke-linecap:round}
+#shot{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:#ffffff14;display:grid;place-items:center;flex:none}
+
+.sheet{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:24px max(20px,var(--sar)) 24px max(20px,var(--sal));
+  background:radial-gradient(1200px 700px at 50% 0%,#3a1530 0%,#0e0c11 62%)}
+.sheet[hidden]{display:none}
+.card{width:min(420px,100%);display:flex;flex-direction:column;gap:14px}
+.card h1{margin:0;font-size:30px;line-height:1.08;letter-spacing:-.02em;text-wrap:balance}
+.card p{margin:0;color:var(--mut);text-wrap:pretty}
+.card ol{margin:0;padding-left:20px;color:var(--ink);display:flex;flex-direction:column;gap:6px}
+.big{height:54px;border-radius:16px;background:var(--brand);color:var(--brand-ink);font-weight:700;font-size:16px}
+.ghost{height:46px;border-radius:14px;border:1px solid var(--line);background:#ffffff10}
+.note{font-size:12.5px}
+#err{color:#ffb4b4;font-size:13.5px}
+#qrBox{display:none;align-items:center;gap:14px;padding:12px;border-radius:14px;background:#ffffff0d;border:1px solid var(--line)}
+#qrBox.on{display:flex}
+#qr{width:112px;height:112px;border-radius:8px;background:#fff;flex:none}
+#qrBox p{margin:0;font-size:13.5px;color:var(--ink)}
+label.ghost{display:grid;place-items:center;cursor:pointer;font-size:14px}
+
+#review{z-index:30;background:#000e}
+#review video{width:min(380px,100%);max-height:62vh;border-radius:18px;background:#000;display:block}
+#review .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#review .row button{height:46px;padding:0 18px;border-radius:14px;background:var(--brand);color:#fff;font-weight:650}
+#review .row button.alt{background:#ffffff18}
+
+#toast{position:fixed;left:50%;transform:translate(-50%,-10px);top:calc(var(--sat) + 96px);z-index:40;background:#000c;color:#fff;
+  padding:10px 16px;border-radius:12px;font-size:13.5px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:86vw;text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+@media (min-width:900px){#panel{left:50%;right:auto;transform:translateX(-50%);width:640px;border-radius:20px 20px 0 0}}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="cv" width="720" height="1280" aria-label="Camera view with virtual nails"></canvas><video id="cam" playsinline muted autoplay></video></div>
+
+<header id="top">
+  <div id="salon"></div>
+  <div id="status"><i></i><span id="stxt">Ready when you are</span></div>
+  <button class="tbtn" id="btnLive" hidden title="Back to live camera" aria-label="Back to live camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg></button>
+  <button class="tbtn" id="btnCal" title="Reset hand detection" aria-label="Reset hand detection"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
+  <button class="tbtn" id="btnRecV" title="Record clean video + motion data (for training)" aria-label="Record clean video and motion data"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/></svg></button>
+  <button class="tbtn" id="btnLog" title="Record motion numbers only (no video)" aria-label="Record motion numbers only"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6"/></svg></button>
+  <button class="tbtn" id="btnFlip" title="Flip camera" aria-label="Flip camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><path d="M9.5 13.5a2.5 2.5 0 0 1 5 0"/><path d="M14.5 13.5 13 12M14.5 13.5 16 12"/></svg></button>
+</header>
+
+<section id="panel" aria-label="Nail options">
+  <div id="tabs" role="tablist"></div>
+  <div id="chips"></div>
+  <div id="actions">
+    <button id="shot" aria-label="Take a photo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+    <button id="rec" aria-label="Scan my hand" title="Scan my hand (8 s), then try designs on the recording"><b></b><svg viewBox="0 0 68 68"><circle cx="34" cy="34" r="34"/></svg></button>
+    <button id="book">Book this design</button>
+  </div>
+</section>
+
+<div id="intro" class="sheet">
+  <div class="card">
+    <h1>Try on your nails before you book</h1>
+    <p>Pick a design and see it on your hand, live.</p>
+    <ol>
+      <li>Turn on the camera.</li>
+      <li>Show the <b>back of your hand</b> (nails facing the camera).</li>
+      <li>Move your hand and switch designs.</li>
+    </ol>
+    <button class="big" id="go">Turn on camera</button>
+    <div id="qrBox"><canvas id="qr" width="112" height="112" aria-label="QR code to open this page on your phone"></canvas><p><b>Share this try-on</b><br>Scan the code with another phone's camera to open it right here.<br><button id="btnExport" type="button" style="margin-top:6px;background:none;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:4px 8px;font-size:12px">Save learned measurements</button></p></div>
+    <label class="ghost" for="vid">Try with a video of my hand</label>
+    <input id="vid" type="file" accept="video/*" hidden>
+    <p class="note" id="fileNote" hidden>You opened the file directly from your computer: the PC webcam works. To use it on a phone you need an https link (for example, GitHub Pages).</p>
+    <p class="note">Everything is processed on your phone or computer. No photo or video is uploaded.</p>
+    <div id="err" role="alert"></div>
+  </div>
+</div>
+
+<div id="review" class="sheet" hidden>
+  <div class="card" style="align-items:center">
+    <video id="rv" playsinline muted loop controls></video>
+    <div class="row">
+      <button id="share">Share</button>
+      <button id="bookRv">Book this design</button>
+      <button class="alt" id="again">Try again</button>
+    </div>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+
+<script src="config.js"></script>
+<!--QRLIB-->
+<script>
+(() => {
+'use strict';
+
+/* ───────── Configuración (se cambia con el link: ?salon=Nombre&book=https://...&wa=17135551234&brand=ff4f8b) ───────── */
+const Q = new URLSearchParams(location.search);
+const CFG = {
+  salon: (Q.get('salon') || '').slice(0, 40),
+  book: Q.get('book') || '',
+  wa: (Q.get('wa') || '').replace(/\D/g, ''),
+  brand: (Q.get('brand') || '').replace('#', ''),
+  demo: Q.has('demo'),
+  noise: +(Q.get('noise')||0), sim: Q.has('sim'), clip: Q.get('clip') || '', eval: Q.has('eval'),
+  still: Q.get('still') || '', lmj: Q.get('lmj') || '', dbg: Q.has('debug'),
+  model: Q.get('model') || 'nail_seg_v3.onnx',
+  store: (Q.get('s') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 48)
+};
+const APP = window.APP_CONFIG || {};
+const TABS_HIDE = new Set();
+if (/^[0-9a-f]{6}$/i.test(CFG.brand)) document.documentElement.style.setProperty('--brand', '#' + CFG.brand);
+
+const MP_VER = '0.10.14';
+const MP_BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}`;
+const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const cam = $('cam');
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/* ───────── Diseños ───────── */
+const DESIGNS = [
+  // Designs: inspired by 2026 trends (aura, glazed, velvet, micro French, tortoiseshell, leopard, marble, jelly...). All drawn in code.
+  { id: 'aura-rosa', group: 'art', name: 'Pink aura', kind: 'aura', c: ['#fbe6ee', '#ff6fa8', '#ffb3d0'] },
+  { id: 'aura-lila', group: 'art', name: 'Lilac aura', kind: 'aura', c: ['#f2ecfb', '#9a7bef', '#d7c6ff'] },
+  { id: 'aura-azul', group: 'art', name: 'Blue aura', kind: 'aura', c: ['#eaf3fb', '#4f8bff', '#a9cbff'] },
+  { id: 'glazed', group: 'art', name: 'Glazed donut', kind: 'glazed' },
+  { id: 'french', group: 'art', name: 'Classic French', kind: 'french', base: '#f3d6cc', tip: '#ffffff' },
+  { id: 'micro-french', group: 'art', name: 'Micro French', kind: 'french', base: '#f6d9d3', tip: '#ffffff', at: .9 },
+  { id: 'french-cromo', group: 'art', name: 'Chrome French', kind: 'french', base: '#f1d5cb', tip: ['#ffffff', '#b9c2cc', '#f6f8fa', '#8b95a1'] },
+  { id: 'french-rosa', group: 'art', name: 'Pink French', kind: 'french', base: '#f7cad8', tip: '#ffffff' },
+  { id: 'ombre-rosa', group: 'art', name: 'Blush ombré', kind: 'ombre', c: ['#f4a9c4', '#fff6f9'] },
+  { id: 'ombre-atardecer', group: 'art', name: 'Sunset', kind: 'ombre', c: ['#ff8a4d', '#a24cf2'] },
+  { id: 'cromo-plata', group: 'art', name: 'Silver chrome', kind: 'chrome', c: ['#fafcfd', '#aab3bd', '#eef2f5', '#6c7682', '#f8fafb'] },
+  { id: 'cromo-rosa', group: 'art', name: 'Rosé chrome', kind: 'chrome', c: ['#fff1ee', '#e7a89d', '#fbe2dc', '#b6736a', '#fff3f0'] },
+  { id: 'glitter-oro', group: 'art', name: 'Gold glitter', kind: 'glitter', base: '#c9951a', spark: ['#fff4b8', '#ffffff', '#ffd75e'] },
+  { id: 'glitter-ombre', group: 'art', name: 'Glitter fade', kind: 'glitterfade', base: '#f6dfe6', tipc: '#e0488f', spark: ['#ffd6ec', '#ffffff', '#ff9ccd'] },
+  { id: 'ojo-gato', group: 'art', name: 'Velvet violet', kind: 'cat', c: ['#1a0f2e', '#9b6bff'] },
+  { id: 'ojo-gato-verde', group: 'art', name: 'Velvet emerald', kind: 'cat', c: ['#06241e', '#47e0b4'] },
+  { id: 'tortuga', group: 'art', name: 'Tortoiseshell', kind: 'tortoise' },
+  { id: 'leopardo', group: 'art', name: 'Leopard', kind: 'leopard' },
+  { id: 'marmol', group: 'art', name: 'Marble', kind: 'marble', base: '#f5f5f3', vein: 'rgba(80,84,96,.5)' },
+  { id: 'marmol-oro', group: 'art', name: 'Gold marble', kind: 'marble', base: '#f2eae2', vein: 'rgba(196,150,60,.75)' },
+  { id: 'estrellas', group: 'art', name: 'Starry night', kind: 'stars' },
+  { id: 'corazones', group: 'art', name: 'Cherry hearts', kind: 'hearts', base: '#f3d9d0', accent: '#d3122a' },
+  { id: 'cuadros', group: 'art', name: 'Checkerboard', kind: 'checker', c: ['#15131a', '#f7f4ee'] },
+  // Colors (with depth: jelly finish)
+  { id: 'rojo', group: 'col', name: 'Cherry red', kind: 'jelly', c: '#c1121f' },
+  { id: 'vino', group: 'col', name: 'Burgundy', kind: 'jelly', c: '#6a1633' },
+  { id: 'chocolate', group: 'col', name: 'Chocolate', kind: 'jelly', c: '#4a2a22' },
+  { id: 'fresa', group: 'col', name: 'Strawberry milk', kind: 'jelly', c: '#f7a8bd', milky: 1 },
+  { id: 'nude', group: 'col', name: 'Nude', kind: 'jelly', c: '#d9a58f', milky: 1 },
+  { id: 'blanco', group: 'col', name: 'Milky white', kind: 'jelly', c: '#f4f1ec', milky: 1 },
+  { id: 'azul-bebe', group: 'col', name: 'Baby blue', kind: 'jelly', c: '#9cc8f2', milky: 1 },
+  { id: 'salvia', group: 'col', name: 'Sage', kind: 'jelly', c: '#a6b79a', milky: 1 },
+  { id: 'teal', group: 'col', name: 'Deep teal', kind: 'jelly', c: '#0f5b5e' },
+  { id: 'lila', group: 'col', name: 'Lilac', kind: 'jelly', c: '#b48be0', milky: 1 },
+  { id: 'negro-mate', group: 'col', name: 'Matte black', kind: 'solid', c: '#1a181d', gloss: 0 }
+];
+const SHAPES = {
+  oval:     { name: 'Oval',       ts: .50, tip: .62, style: 'round' },
+  almond:   { name: 'Almond',      ts: .40, tip: .30, style: 'round' },
+  square:   { name: 'Square',      ts: 1.0, tip: 1.0, style: 'flat', r: .16 },
+  squoval:  { name: 'Soft square',ts: 1.0, tip: 1.0, style: 'flat', r: .42 },
+  coffin:   { name: 'Coffin',        ts: .42, tip: .55, style: 'flat', r: .10 },
+  stiletto: { name: 'Stiletto',      ts: .30, tip: .04, style: 'point' }
+};
+const LENGTHS = [
+  { id: 0, name: 'Natural', ext: 0 },
+  { id: 1, name: 'Medium', ext: .55 },
+  { id: 2, name: 'Long', ext: 1.15 },
+  { id: 3, name: 'Extra long', ext: 1.8 }
+];
+const WIDTHS = [{ id: 0, name: 'Slim', k: .88 }, { id: 1, name: 'Standard', k: 1 }, { id: 2, name: 'Wide', k: 1.12 }];
+const state = { design: DESIGNS[0], shape: 'almond', len: 0, wid: 1, tab: 'art' };
+
+/* ───────── Dibujo de la uña (coordenadas locales: u = a lo largo del dedo, v = a lo ancho) ───────── */
+function nailPath(c, w, Lt, sh) {
+  const hw = w / 2, S = SHAPES[sh];
+  const cu = Math.min(.30 * w, Lt * .4);
+  const thw = Math.max(S.tip * hw, .001);
+  c.beginPath();
+  c.moveTo(0, 0);
+  c.bezierCurveTo(0, -hw * .62, cu * .35, -hw, cu, -hw);
+  if (S.style === 'flat') {
+    const r = Math.min(S.r * w, Lt * .4, thw);
+    const ts = clamp(S.ts * Lt, cu + .5, Lt - r - .01);
+    c.lineTo(ts, -hw);
+    c.lineTo(Lt - r, -thw);
+    c.quadraticCurveTo(Lt, -thw, Lt, -thw + r);
+    c.lineTo(Lt, thw - r);
+    c.quadraticCurveTo(Lt, thw, Lt - r, thw);
+    c.lineTo(ts, hw);
+  } else if (S.style === 'round') {
+    const ts = Math.max(S.ts * Lt, cu + .5);
+    c.lineTo(ts, -hw);
+    c.bezierCurveTo(ts + (Lt - ts) * .62, -hw, Lt, -thw * 1.05, Lt, 0);
+    c.bezierCurveTo(Lt, thw * 1.05, ts + (Lt - ts) * .62, hw, ts, hw);
+  } else {
+    const ts = Math.max(S.ts * Lt, cu + .5);
+    c.lineTo(ts, -hw);
+    c.bezierCurveTo(ts + (Lt - ts) * .55, -hw * .9, Lt - (Lt - ts) * .2, -hw * .18, Lt, 0);
+    c.bezierCurveTo(Lt - (Lt - ts) * .2, hw * .18, ts + (Lt - ts) * .55, hw * .9, ts, hw);
+  }
+  c.lineTo(cu, hw);
+  c.bezierCurveTo(cu * .35, hw, 0, hw * .62, 0, 0);
+  c.closePath();
+}
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+function fillDesign(c, d, w, Lt, seed, t) {
+  const hw = w / 2;
+  switch (d.kind) {
+    case 'solid': c.fillStyle = d.c; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); break;
+    case 'french': {
+      c.fillStyle = d.base; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+      if (Array.isArray(d.tip)) { const g = c.createLinearGradient(Lt * .7, -hw, Lt, hw); d.tip.forEach((col, k) => g.addColorStop(k / (d.tip.length - 1), col)); c.fillStyle = g; } else c.fillStyle = d.tip;
+      const f0 = d.at || .76; c.beginPath();
+      c.moveTo(Lt * f0, -hw - 2); c.quadraticCurveTo(Lt * (f0 - .18), 0, Lt * f0, hw + 2);
+      c.lineTo(Lt + 3, hw + 2); c.lineTo(Lt + 3, -hw - 2); c.closePath(); c.fill(); break;
+    }
+    case 'ombre': {
+      const g = c.createLinearGradient(0, 0, Lt, 0); g.addColorStop(0, d.c[0]); g.addColorStop(1, d.c[1]);
+      c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); break;
+    }
+    case 'chrome': {
+      const g = c.createLinearGradient(0, -hw, Lt * .9, hw);
+      d.c.forEach((col, i) => g.addColorStop(i / (d.c.length - 1), col));
+      c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); break;
+    }
+    case 'glitter': {
+      c.fillStyle = d.base; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+      const r = rng(seed * 977 + d.id.length * 131), n = 34;
+      for (let i = 0; i < n; i++) {
+        const x = r() * Lt, y = (r() - .5) * w, s = (.35 + r() * 1.25) * (w / 22);
+        const tw = .45 + .55 * Math.abs(Math.sin(t * 2.6 + i * 1.7));
+        c.globalAlpha = tw; c.fillStyle = d.spark[i % d.spark.length];
+        c.beginPath(); c.arc(x, y, s, 0, 6.2832); c.fill();
+      }
+      c.globalAlpha = 1; break;
+    }
+    case 'img': {      // diseño recortado de una foto real: la punta de la foto va hacia la punta de la uña
+      const im = d.im;
+      if (!im || !im.complete || !im.naturalWidth) { c.fillStyle = d.base || '#efd3cb'; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); break; }
+      const iw = im.naturalWidth, ih = im.naturalHeight, ww = w * 1.06;
+      c.save(); c.transform(0, ww / iw, -(Lt + 2) / ih, 0, Lt + 1, -ww / 2); c.drawImage(im, 0, 0); c.restore(); break;
+    }
+    case 'jelly': {
+      c.fillStyle = d.c; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+      const g = c.createLinearGradient(0, -hw, 0, hw);
+      g.addColorStop(0, 'rgba(255,255,255,.05)'); g.addColorStop(.5, d.milky ? 'rgba(255,255,255,.28)' : 'rgba(255,255,255,.07)'); g.addColorStop(1, 'rgba(0,0,0,.06)');
+      c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+      const r = c.createRadialGradient(Lt * .45, 0, 0, Lt * .45, 0, Lt * .7); r.addColorStop(0, d.milky ? 'rgba(255,255,255,.16)' : 'rgba(255,255,255,.05)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = r; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); break;
+    }
+    case 'aura': {
+      c.fillStyle = d.c[0]; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+      const b1 = c.createRadialGradient(Lt * .42, 0, 0, Lt * .42, 0, Math.max(w * .85, Lt * .45));
+      b1.addColorStop(0, d.c[1]); b1.addColorStop(.45, d.c[1] + 'aa'); b1.addColorStop(1, d.c[1] + '00');
+      c.fillStyle = b1; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+      const b2 = c.createRadialGradient(Lt * .5, hw * .25, 0, Lt * .5, hw * .25, w * .7);
+      b2.addColorStop(0, d.c[2] + 'cc'); b2.addColorStop(1, d.c[2] + '00');
+      c.fillStyle = b2; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); break;
+    }
+    case 'glazed': {
+      c.fillStyle = '#f4e6ea'; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+      const g = c.createLinearGradient(0, -hw, Lt, hw);
+      [[0, 'rgba(255,255,255,.75)'], [.3, 'rgba(255,205,230,.45)'], [.55, 'rgba(205,225,255,.5)'], [.8, 'rgba(255,240,200,.45)'], [1, 'rgba(255,255,255,.75)']].forEach(([o, col]) => g.addColorStop(o, col));
+      c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+      const r = c.createRadialGradient(Lt * .4, -hw * .2, 0, Lt * .4, -hw * .2, w * .8); r.addColorStop(0, 'rgba(255,255,255,.55)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = r; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); break;
+    }
+    case 'glitterfade': {
+      c.fillStyle = d.base; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+      const g = c.createLinearGradient(0, 0, Lt, 0); g.addColorStop(0, d.tipc + '00'); g.addColorStop(.35, d.tipc + '22'); g.addColorStop(1, d.tipc + 'dd');
+      c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+      const r = rng(seed * 733 + 17), n = 70;
+      for (let i = 0; i < n; i++) {
+        const x = Lt * (1 - Math.pow(r(), 1.7)), y = (r() - .5) * w, s2 = (.3 + r() * 1.1) * (w / 22);
+        c.globalAlpha = (.35 + .65 * Math.abs(Math.sin(t * 2.4 + i * 1.3))) * (.3 + .7 * x / Lt); c.fillStyle = d.spark[i % d.spark.length];
+        c.beginPath(); c.arc(x, y, s2, 0, 6.2832); c.fill();
+      }
+      c.globalAlpha = 1; break;
+    }
+    case 'tortoise': {
+      c.fillStyle = '#c47a1c'; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+      const r = rng(seed * 311 + 5);
+      for (let i = 0; i < 16; i++) {
+        const x = r() * Lt, y = (r() - .5) * w * 1.1, rad = w * (.16 + r() * .22), dark = i % 3 !== 0;
+        const g = c.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, dark ? 'rgba(52,26,8,.85)' : 'rgba(240,176,60,.8)'); g.addColorStop(1, dark ? 'rgba(52,26,8,0)' : 'rgba(240,176,60,0)');
+        c.fillStyle = g; c.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      } break;
+    }
+    case 'leopard': {
+      c.fillStyle = '#e9d2b0'; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+      const r = rng(seed * 517 + 9);
+      for (let i = 0; i < 16; i++) {
+        const x = r() * Lt, y = (r() - .5) * w, rad = w * (.05 + r() * .04), a0 = r() * 6.28;
+        c.fillStyle = 'rgba(176,128,76,.55)'; c.beginPath(); c.ellipse(x, y, rad * .9, rad * .65, a0, 0, 6.2832); c.fill();
+        c.strokeStyle = '#3a2314'; c.lineWidth = Math.max(.9, w * .035); c.lineCap = 'round'; c.beginPath(); c.ellipse(x, y, rad * 1.15, rad * .85, a0, .4, 5.4); c.stroke();
+      } break;
+    }
+    case 'marble': {
+      c.fillStyle = d.base; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+      const r = rng(seed * 421 + 3);
+      for (let i = 0; i < 3; i++) { const x = r() * Lt, y = (r() - .5) * w, rad = w * .8; const g = c.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, 'rgba(150,155,168,.22)'); g.addColorStop(1, 'rgba(150,155,168,0)'); c.fillStyle = g; c.fillRect(x - rad, y - rad, rad * 2, rad * 2); }
+      c.strokeStyle = d.vein; c.lineCap = 'round';
+      for (let i = 0; i < 4; i++) {
+        c.lineWidth = Math.max(.8, w * (.012 + r() * .025)); c.beginPath(); let x = r() * Lt * .4, y = (r() - .5) * w; c.moveTo(x, y);
+        for (let k = 0; k < 4; k++) { const nx = x + Lt * (.18 + r() * .2), ny = y + (r() - .5) * w * .8; c.quadraticCurveTo((x + nx) / 2, y + (r() - .5) * w * .6, nx, ny); x = nx; y = ny; }
+        c.stroke();
+      } break;
+    }
+    case 'stars': {
+      const g = c.createLinearGradient(0, 0, Lt, 0); g.addColorStop(0, '#12132f'); g.addColorStop(1, '#2d2166');
+      c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+      const r = rng(seed * 619 + 11);
+      for (let i = 0; i < 26; i++) {
+        const x = r() * Lt, y = (r() - .5) * w, big = i < 6, s2 = big ? w * (.07 + r() * .05) : w * .018;
+        c.globalAlpha = .55 + .45 * Math.abs(Math.sin(t * 1.8 + i)); c.fillStyle = i % 4 === 0 ? '#ffe9a8' : '#ffffff'; c.beginPath();
+        if (big) { c.moveTo(x, y - s2); c.quadraticCurveTo(x, y, x + s2, y); c.quadraticCurveTo(x, y, x, y + s2); c.quadraticCurveTo(x, y, x - s2, y); c.quadraticCurveTo(x, y, x, y - s2); }
+        else c.arc(x, y, s2, 0, 6.2832);
+        c.fill();
+      }
+      c.globalAlpha = 1; break;
+    }
+    case 'hearts': {
+      c.fillStyle = d.base; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+      const r = rng(seed * 811 + 2); c.fillStyle = d.accent;
+      for (let i = 0; i < 3; i++) {
+        const x = Lt * (.3 + i * .25) + (r() - .5) * Lt * .06, y = (r() - .5) * w * .55, s2 = w * (.12 + r() * .05);
+        c.save(); c.translate(x, y); c.rotate(Math.PI / 2 + (r() - .5) * .8); c.beginPath(); c.moveTo(0, s2 * .9);
+        c.bezierCurveTo(-s2 * 1.4, -s2 * .1, -s2 * .7, -s2 * 1.1, 0, -s2 * .45); c.bezierCurveTo(s2 * .7, -s2 * 1.1, s2 * 1.4, -s2 * .1, 0, s2 * .9); c.fill(); c.restore();
+      } break;
+    }
+    case 'checker': {
+      const q = w / 3; c.fillStyle = d.c[1]; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); c.fillStyle = d.c[0];
+      for (let xi = 0; xi * q < Lt + q; xi++) for (let yi = 0; yi < 4; yi++) if ((xi + yi) % 2 === 0) c.fillRect(xi * q, -hw + (yi - .5) * q, q, q);
+      break;
+    }
+    case 'cat': {
+      c.fillStyle = d.c[0]; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+      const g = c.createLinearGradient(Lt * .15, -hw, Lt * .85, hw);
+      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.40, 'rgba(255,255,255,0)');
+      g.addColorStop(.50, d.c[1]); g.addColorStop(.60, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); break;
+    }
+  }
+}
+
+function drawNail(c, d, shape, w, Lt, seed, t, glossK = 1, amb = null) {
+  const hw = w / 2, gsh = amb && amb.gs ? amb.gs * w * .24 : 0;
+  if (amb) {   // sombra de contacto: la uña se apoya sobre el dedo, no flota
+    c.save(); c.shadowColor = 'rgba(40,15,10,.16)'; c.shadowBlur = Math.max(1.5, w * .07); c.shadowOffsetX = 4000; c.shadowOffsetY = 0;
+    c.translate(-4000, 0); c.fillStyle = '#000'; nailPath(c, w, Lt, shape); c.fill(); c.restore();   // solo se ve la sombra: la forma negra queda fuera del lienzo
+  }
+  nailPath(c, w, Lt, shape);
+  c.save(); c.clip();
+  fillDesign(c, d, w, Lt, seed, t);
+  // sombra de cutícula y de los lados (da volumen)
+  let g = c.createLinearGradient(0, 0, Lt * .24, 0);
+  g.addColorStop(0, 'rgba(0,0,0,.12)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+  g = c.createLinearGradient(0, -hw, 0, hw);
+  g.addColorStop(0, 'rgba(0,0,0,.08)'); g.addColorStop(.28, 'rgba(0,0,0,0)'); g.addColorStop(.72, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.10)');
+  c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+  if (d.gloss !== 0) {
+    g = c.createRadialGradient(Lt * .32, -w * .2 + gsh, 0, Lt * .32, -w * .2 + gsh, w * .8);
+    g.addColorStop(0, `rgba(255,255,255,${.55 * glossK})`); g.addColorStop(.5, `rgba(255,255,255,${.12 * glossK})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+    // reflejo largo y suave sobre el costado izquierdo de la uña
+    g = c.createLinearGradient(Lt * .16, 0, Lt * .86, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.35, `rgba(255,255,255,${.55 * glossK})`);
+    g.addColorStop(.7, `rgba(255,255,255,${.30 * glossK})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.strokeStyle = g; c.lineCap = 'round'; c.lineWidth = Math.max(1.2, w * .075);
+    c.beginPath(); c.moveTo(Lt * .16, -w * .27 + gsh); c.quadraticCurveTo(Lt * .5, -w * .33 + gsh, Lt * .86, -w * .22 + gsh); c.stroke();
+  }
+  if (amb) {
+    // la cutícula se funde con el color real de la piel del cliente
+    g = c.createLinearGradient(0, 0, Lt * .16, 0);
+    g.addColorStop(0, `rgba(${amb.r|0},${amb.g|0},${amb.b|0},.55)`); g.addColorStop(1, `rgba(${amb.r|0},${amb.g|0},${amb.b|0},0)`);
+    c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+    // brillo del lado de la luz y borde libre ligeramente más claro (el esmalte es más fino en la punta)
+    g = c.createLinearGradient(Lt * .72, 0, Lt, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, `rgba(255,255,255,${.10 * glossK})`);
+    c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+    // color del ambiente: el esmalte toma un poco del color de la luz de la habitación
+    c.fillStyle = `rgba(${amb.r|0},${amb.g|0},${amb.b|0},.045)`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+    // reflejo de ventana: banda ancha y suave que se desliza con el giro de la mano
+    g = c.createLinearGradient(Lt * .1, -hw + gsh * 2.5, Lt * .55, hw + gsh * 2.5);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.42, `rgba(255,255,255,${.10 * glossK})`); g.addColorStop(.5, `rgba(255,255,255,${.17 * glossK})`); g.addColorStop(.58, `rgba(255,255,255,${.10 * glossK})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+    // grosor del gel: borde interior translúcido y luz fina en el filo
+    nailPath(c, w, Lt, shape); c.lineJoin = 'round'; c.strokeStyle = 'rgba(255,255,255,.13)'; c.lineWidth = Math.max(1.5, w * .09); c.stroke();
+    c.strokeStyle = 'rgba(0,0,0,.05)'; c.lineWidth = Math.max(1, w * .03); c.stroke();
+    // exposición de la escena: en luz baja la uña se oscurece, en luz fuerte gana brillo
+    const k = clamp((amb.lum - 140) / 140, -.6, .6);
+    if (k < 0) { c.fillStyle = `rgba(10,5,5,${Math.min(.03, -k * .05)})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }
+    else if (k > .25) { c.fillStyle = `rgba(255,250,245,${(k - .25) * .14})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }
+    if (amb.tl > .15) { c.fillStyle = `rgba(10,5,5,${Math.min(.04, (amb.tl - .15) * .10)})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }   // mano muy inclinada: la uña recibe menos luz
+  }
+  c.restore();
+  c.lineJoin = 'round';
+  c.strokeStyle = amb ? 'rgba(0,0,0,.07)' : 'rgba(0,0,0,.16)'; c.lineWidth = Math.max(1, w * .035); c.stroke();
+}
+
+/* ───────── Filtro One-Euro (suaviza el temblor sin retrasar el movimiento) ───────── */
+class OneEuro {
+  constructor(minCut = 1.2, beta = .012, dCut = 1) { this.minCut = minCut; this.beta = beta; this.dCut = dCut; this.t = null; this.x = 0; this.dx = 0; }
+  a(cut, dt) { const tau = 1 / (2 * Math.PI * cut); return 1 / (1 + tau / dt); }
+  f(v, t) {
+    if (this.t == null) { this.t = t; this.x = v; this.dx = 0; return v; }
+    const dt = Math.max(1e-3, t - this.t); this.t = t;
+    const d = (v - this.x) / dt;
+    this.dx = this.dx + this.a(this.dCut, dt) * (d - this.dx);
+    const cut = this.minCut + this.beta * Math.abs(this.dx);
+    this.x = this.x + this.a(cut, dt) * (v - this.x);
+    return this.x;
+  }
+}
+
+/* ───────── Estado de cámara y rastreo ───────── */
+let W = 720, H = 1280, facing = 'user', mirror = true, stream = null;
+let landmarker = null, trackerReady = false, trackerError = '';
+let tracks = [], calib = { Left: null, Right: null };
+let lastVT = -1, lastSeen = 0, running = false;
+const FINGERS = [
+  { tip: 4,  dip: 3,  wk: .165, ref: .27 },
+  { tip: 8,  dip: 7,  wk: .125, ref: .24 },
+  { tip: 12, dip: 11, wk: .130, ref: .26 },
+  { tip: 16, dip: 15, wk: .118, ref: .25 },
+  { tip: 20, dip: 19, wk: .100, ref: .20 }
+];
+
+function setStatus(txt, ok) {
+  $('stxt').textContent = txt;
+  $('status').classList.toggle('ok', !!ok);
+}
+function toast(msg) {
+  const el = $('toast'); el.textContent = msg; el.classList.add('on');
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2600);
+}
+
+async function startCamera() {
+  stopCamera();
+  const portrait = innerHeight >= innerWidth;
+  const constraints = { audio: false, video: {
+    facingMode: { ideal: facing },
+    width: { ideal: portrait ? 1080 : 1920 }, height: { ideal: portrait ? 1440 : 1080 },
+    aspectRatio: { ideal: portrait ? 3 / 4 : 16 / 9 },
+    frameRate: { ideal: 60, min: 24 } } };
+  stream = await navigator.mediaDevices.getUserMedia(constraints);
+  cam.srcObject = stream;
+  try { await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom: 1 }] }); } catch (e) {}
+  await cam.play();
+  await new Promise(r => { if (cam.videoWidth) r(); else cam.onloadedmetadata = () => r(); });
+  sizeCanvas();
+  mirror = facing === 'user';
+  tracks = []; calib = { Left: null, Right: null }; lastVT = -1;
+}
+function sizeCanvas() {
+  W = cam.videoWidth; H = cam.videoHeight;
+  const k = Math.min(1, 1600 / Math.max(W, H));
+  cv.width = Math.round(W * k); cv.height = Math.round(H * k); W = cv.width; H = cv.height;
+}
+async function startFromVideo(file) {
+  stopCamera();
+  cam.srcObject = null; cam.src = URL.createObjectURL(file); cam.loop = true; cam.muted = true;
+  await cam.play();
+  await new Promise(r => { if (cam.videoWidth) r(); else cam.onloadedmetadata = () => r(); });
+  sizeCanvas(); mirror = false;
+  tracks = []; calib = { Left: null, Right: null }; lastVT = -1;
+}
+function stopCamera() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
+
+async function initTracker() {
+  const mp = await import(`${MP_BASE}/vision_bundle.mjs`);
+  const fileset = await mp.FilesetResolver.forVisionTasks(`${MP_BASE}/wasm`);
+  const make = delegate => mp.HandLandmarker.createFromOptions(fileset, {
+    baseOptions: { modelAssetPath: MODEL_URL, delegate },
+    runningMode: 'VIDEO', numHands: 2,
+    minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .5 });
+  try { landmarker = await make('GPU'); }
+  catch (e) { console.warn('GPU no disponible, uso CPU', e); landmarker = await make('CPU'); }
+  trackerReady = true;
+}
+
+/* chirality: signo del giro (muñeca → índice → meñique). Junto con la mano (izq/der) dice si se ve dorso o palma */
+function chirality(lm) {
+  const w = lm[0], a = lm[5], b = lm[17];
+  return Math.sign((a.x - w.x) * (b.y - w.y) - (a.y - w.y) * (b.x - w.x)) || 1;
+}
+const labelOf = tr => tr.pLeft > .5 ? 'Left' : 'Right';
+
+/* Suavizado en el marco de la mano: se separa el movimiento de la mano entera (rápido, casi sin retraso)
+   del movimiento de cada punto respecto a la mano (filtro más fuerte). Así las uñas no tiemblan
+   y siguen la mano sin quedarse atrás. */
+const FP = Object.assign({ lm: .85, lb: 4.5 }, window.__fp || {});
+function newTrack(label) {
+  const mk = (a, b) => [new OneEuro(a, b), new OneEuro(a, b)];
+  return { pLeft: label === 'Left' ? 1 : 0,
+    fO: mk(2.2, .04), fTh: new OneEuro(2.2, 1.2), fS: new OneEuro(.8, .01), th: null, S: 0,
+    f: Array.from({ length: 21 }, () => [new OneEuro(), new OneEuro()]),
+    p: Array.from({ length: 21 }, () => ({ x: 0, y: 0, z: 0 })), sgn: 0, frames: 0, seen: 0, alpha: 0, wx: 0, wy: 0, nails: null };
+}
+function smoothLandmarks(tr, lm, now) {
+  const X = [], Y = [];
+  for (let k = 0; k < 21; k++) { X[k] = (mirror ? 1 - lm[k].x : lm[k].x) * W; Y[k] = lm[k].y * H; }
+  let ox = 0, oy = 0; for (const k of [0, 5, 9, 13, 17]) { ox += X[k]; oy += Y[k]; } ox /= 5; oy /= 5;
+  const S0 = Math.max(8, Math.hypot(X[9] - X[0], Y[9] - Y[0]));
+  let th = Math.atan2(Y[9] - Y[0], X[9] - X[0]);
+  if (tr.th != null) { while (th - tr.th > Math.PI) th -= 2 * Math.PI; while (th - tr.th < -Math.PI) th += 2 * Math.PI; }
+  const c0 = Math.cos(th), s0 = Math.sin(th);
+  const fx = tr.fO[0].f(ox, now), fy = tr.fO[1].f(oy, now), fth = tr.fTh.f(th, now), fS = tr.fS.f(S0, now);
+  tr.th = fth;
+  const c1 = Math.cos(fth), s1 = Math.sin(fth);
+  for (let k = 0; k < 21; k++) {
+    const dx = X[k] - ox, dy = Y[k] - oy;
+    const u = (dx * c0 + dy * s0) / S0, v = (-dx * s0 + dy * c0) / S0;
+    const fu = tr.f[k][0].f(u, now), fv = tr.f[k][1].f(v, now);
+    tr.p[k].x = fx + fS * (fu * c1 - fv * s1);
+    tr.p[k].y = fy + fS * (fu * s1 + fv * c1);
+    tr.p[k].z = lerp(tr.p[k].z, lm[k].z, tr.frames <= 1 ? 1 : .35);
+  }
+}
+
+function updateTracks(dets, now) {
+  const used = new Set();
+  for (const d of dets) {
+    const lm = d.lm;
+    const wx = (mirror ? 1 - lm[0].x : lm[0].x) * W, wy = lm[0].y * H;
+    let best = null, bd = 1e9;
+    for (const tr of tracks) { if (used.has(tr)) continue; const dd = Math.hypot(wx - tr.wx, wy - tr.wy); if (dd < bd) { bd = dd; best = tr; } }
+    if (!best || bd > .22 * Math.max(W, H)) { best = newTrack(d.label); tracks.push(best); }
+    used.add(best);
+    best.wx = wx; best.wy = wy; best.seen = now; best.frames++;
+    best.pLeft = .85 * best.pLeft + .15 * (d.label === 'Left' ? 1 : 0);
+    best.sgn = best.frames === 1 ? chirality(lm) : .85 * best.sgn + .15 * chirality(lm);
+    for (let k = 0; k < 21; k++) {
+      const x = (mirror ? 1 - lm[k].x : lm[k].x) * W, y = lm[k].y * H;
+      best.p[k].x = best.f[k][0].f(x, now); best.p[k].y = best.f[k][1].f(y, now);
+      best.p[k].z = lerp(best.p[k].z, lm[k].z, best.frames === 1 ? 1 : .35);
+    }
+    best.S = best.fS.f(dist(best.p[0], best.p[9]), now);
+  }
+  tracks = tracks.filter(tr => now - tr.seen < .8);
+  // calibración: la primera mano estable se toma como "dorso hacia la cámara"
+  if (calib.Left == null && calib.Right == null) {
+    const tr = tracks.find(t => t.frames >= 14 && Math.abs(t.sgn) > .6);
+    if (tr) {
+      const s = Math.sign(tr.sgn), lab = labelOf(tr);
+      calib[lab] = s; calib[lab === 'Left' ? 'Right' : 'Left'] = -s;
+    }
+  }
+}
+function isBack(tr) { const c = calib[labelOf(tr)]; return c == null ? null : Math.sign(tr.sgn) === c; }
+
+/* ───────── Render ───────── */
+function drawVideo() {
+  if (fc.width !== W || fc.height !== H) { fc.width = W; fc.height = H; }
+  if (mirror) { fctx.save(); fctx.translate(W, 0); fctx.scale(-1, 1); fctx.drawImage(cam, 0, 0, W, H); fctx.restore(); }
+  else fctx.drawImage(cam, 0, 0, W, H);
+  ctx.drawImage(fc, 0, 0);
+}
+/* ───────── Segmentación de uñas ─────────
+   Modelo: U-Net 128×128 (nngeek195/nail-segmentation-v1, licencia MIT, datos CC0). Se recorta la zona de cada dedo
+   (girada para que la punta quede arriba), el modelo marca la uña real y de esa máscara se saca dónde está la cutícula,
+   el ancho, el largo y la inclinación. Esos datos se suavizan en el tiempo y se aplican a la uña dibujada. */
+const ORT_VER = '1.20.1', ORT_BASE = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VER}/dist/`;
+const SEG = { ready: false, sess: null, rr: 0, err: '', ms: 0, started: false };
+const fc = document.createElement('canvas'), fctx = fc.getContext('2d');
+const crop = document.createElement('canvas'); crop.width = crop.height = 128;
+const cctx = crop.getContext('2d', { willReadFrequently: true }); cctx.imageSmoothingQuality = 'high';
+const segIn = new Float32Array(3 * 128 * 128);
+const FORCE_BACK = () => !!CFG.still || CFG.eval;
+window.__seg = SEG;
+
+function loadScript(src) { return new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = () => rej(new Error('no cargó ' + src)); document.head.appendChild(el); }); }
+async function initSeg() {
+  if (SEG.started) return; SEG.started = true;
+  try {
+    await loadScript(ORT_BASE + 'ort.wasm.min.js');
+    ort.env.wasm.wasmPaths = ORT_BASE; ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = true;   // corre en segundo plano, sin frenar el video
+    const r = await fetch(CFG.model); if (!r.ok) throw new Error('modelo ' + r.status);
+    SEG.sess = await ort.InferenceSession.create(await r.arrayBuffer(), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+    SEG.ready = true; if (!CFG.eval) segLoop();
+  } catch (e) { SEG.err = String((e && e.message) || e); console.warn('Segmentación de uñas no disponible; uso solo los puntos de la mano.', e); }
+}
+
+function fingerFrame(tr, F, e) {
+  const P = tr.p, S = tr.S || dist(P[0], P[9]); if (S < 12) return null;
+  const tip = P[F.tip], dip = P[F.dip], L = dist(tip, dip); if (L < 1) return null;
+  const fs = L / (F.ref * S);
+  const vis = clamp((fs - .10) / .2, 0, 1) * (1 - clamp((tip.z - dip.z - .01) / .05, 0, 1));
+  let dx = (tip.x - dip.x) / L, dy = (tip.y - dip.y) / L;
+  { const pip = P[F.dip - 1], L2 = dist(tip, pip);   // eje: punta-falange mezclado con punta-articulación media cuando el dedo está recto (menos temblor)
+    if (L2 > 1) { const ex = (tip.x - pip.x) / L2, ey = (tip.y - pip.y) / L2, st = clamp((dx * ex + dy * ey - .9) / .1, 0, 1);
+      const mx = dx + .9 * st * ex, my = dy + .9 * st * ey, ml = Math.hypot(mx, my) || 1; dx = mx / ml; dy = my / ml; } }
+  const w = F.wk * S, Lb = Math.min(.62 * L, 1.3 * w);
+  const th = Math.atan2(dy, dx);
+  let cx, cy, cth = th;
+  if (e && e.n >= 2) {          // ya conocemos la uña: se centra el recorte en ella y se gira con su inclinación
+    const nx = -dy, ny = dx, Lf = e.L * S * (e.ext || 1);
+    const ang = th + e.d, ax = Math.cos(ang), ay = Math.sin(ang);
+    const ox = tip.x + nx * e.a * S + dx * e.b * S, oy = tip.y + ny * e.a * S + dy * e.b * S;
+    cx = ox + ax * Lf * .5; cy = oy + ay * Lf * .5; cth = ang;
+  } else { cx = tip.x - dx * .25 * w; cy = tip.y - dy * .25 * w; }          // primera vez: un poco por detrás de la punta
+  return { S, tip, dip, L, fs, vis, dx, dy, th, cth, w, Lb, cx, cy };
+}
+const med = a => { const q = a.slice().sort((x, y) => x - y); return q[q.length >> 1]; };
+/* memoria: lo aprendido de las uñas (en unidades de la mano) se guarda en este dispositivo y arranca la siguiente sesión ya ajustado */
+const PKEY = 'unas.prior.v3';
+let PRIOR = null; try { PRIOR = JSON.parse(localStorage.getItem(PKEY) || 'null'); } catch (e) { PRIOR = null; }
+/* medidas compartidas: prior.json vive en el repositorio (solo números normalizados por el tamaño de la mano; sin fotos) */
+if (/^https?:$/.test(location.protocol) && !CFG.eval) fetch('prior.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(j => {
+  if (j && Array.isArray(j.fingers) && !PRIOR) PRIOR = j.fingers;
+}).catch(() => {});
+window.__priorJSON = () => JSON.stringify({ version: 1, note: 'medidas normalizadas por el tamaño de la mano; sin imágenes', fingers: PRIOR || [] });
+window.__nails = () => (tracks[0] && tracks[0].nails || []).map(e => ({ a: e.a, b: e.b, d: e.d, L: e.L, w: e.w, n: e.n }));
+function savePrior(fi, e) {
+  try {
+    const P = PRIOR || (PRIOR = [null, null, null, null, null]);
+    if (CFG.eval) return; const q = { L: e.L, w: e.w }, o = P[fi];
+    P[fi] = o ? { L: lerp(o.L, q.L, .3), w: lerp(o.w, q.w, .3) } : { L: q.L, w: q.w };
+    localStorage.setItem(PKEY, JSON.stringify(P));
+  } catch (err) { /* sin almacenamiento: se sigue sin memoria */ }
+}
+function newEst(_F, fi) {
+  const mk = () => new OneEuro(.9, 1.5, 1);
+  const est = { n: 0, f: { a: mk(), b: mk(), d: mk(), L: new OneEuro(.5, .5, 1), w: new OneEuro(.5, .5, 1) }, h: { a: [], b: [], d: [], L: [], w: [] },
+    a: 0, b: 0, d: 0, L: 0, w: 0, fs: 1, last: 0, o: null };
+  const q = PRIOR && PRIOR[fi];
+  if (!CFG.eval && q && isFinite(q.w) && q.w > 0 && q.L > 0) { est.prior = { L: q.L, w: q.w }; }   // solo se recuerdan proporciones; inclinación y posición se miden en cada mano nueva
+  return est;
+}
+
+function analyzeMask(p, im) {
+  const N = 128, T = .38, m = new Uint8Array(N * N);
+  for (let i = 0; i < N * N; i++) m[i] = p[i] > T ? 1 : 0;
+  const lab = new Uint8Array(N * N), st = new Int32Array(N * N), keep = new Uint8Array(N * N), comps = [];
+  for (let s0 = 0; s0 < N * N; s0++) {
+    if (!m[s0] || lab[s0]) continue;
+    const id = comps.length + 1; let sp = 0, area = 0, sx = 0, sy = 0; const pix = [];
+    st[sp++] = s0; lab[s0] = 1;
+    while (sp) {
+      const q = st[--sp], x = q % N, y = (q / N) | 0; area++; sx += x; sy += y; pix.push(q);
+      if (x > 0 && m[q - 1] && !lab[q - 1]) { lab[q - 1] = 1; st[sp++] = q - 1; }
+      if (x < N - 1 && m[q + 1] && !lab[q + 1]) { lab[q + 1] = 1; st[sp++] = q + 1; }
+      if (y > 0 && m[q - N] && !lab[q - N]) { lab[q - N] = 1; st[sp++] = q - N; }
+      if (y < N - 1 && m[q + N] && !lab[q + N]) { lab[q + N] = 1; st[sp++] = q + N; }
+    }
+    comps.push({ id, area, cx: sx / area, cy: sy / area, pix });
+  }
+  let total = 0;
+  for (const c of comps) {
+    const ex = (c.cx - 64) / 42, ey = (c.cy - 64) / 60;
+    if (c.area >= 30 && ex * ex + ey * ey < 1) { for (const q of c.pix) keep[q] = 1; total += c.area; }
+  }
+  if (total < 350) return null;
+  // relleno por filas (tapa los huecos internos) y regresión de la línea central
+  const rows = [];
+  for (let y = 0; y < N; y++) {
+    let x0 = -1, x1 = -1;
+    for (let x = 0; x < N; x++) if (keep[y * N + x]) { if (x0 < 0) x0 = x; x1 = x; }
+    if (x0 >= 0) rows.push([y, x0, x1]);
+  }
+  if (rows.length < 12) return null;
+  let sy = 0, sxm = 0, syy = 0, sxy = 0, n = rows.length;
+  for (const [y, x0, x1] of rows) { const mx = (x0 + x1) / 2; sy += y; sxm += mx; syy += y * y; sxy += y * mx; }
+  const varY = syy / n - (sy / n) ** 2, slope = varY > 1e-6 ? (sxy / n - (sy / n) * (sxm / n)) / varY : 0;
+  const dl = clamp(-Math.atan(slope), -.6, .6), sn = Math.sin(dl), cs = Math.cos(dl);
+  // centroide del área rellena y extensión a lo largo del eje
+  let mx = 0, my = 0, cnt = 0;
+  for (const [y, x0, x1] of rows) for (let x = x0; x <= x1; x++) { mx += x; my += y; cnt++; }
+  mx /= cnt; my /= cnt;
+  const bins = new Map(); let u0 = 1e9, u1 = -1e9;
+  for (const [y, x0, x1] of rows) for (let x = x0; x <= x1; x++) {
+    const a = x - mx, b = -(y - my), u = a * sn + b * cs, v = a * cs - b * sn;
+    if (u < u0) u0 = u; if (u > u1) u1 = u;
+    const k = Math.round(u / 3), e = bins.get(k) || [1e9, -1e9]; if (v < e[0]) e[0] = v; if (v > e[1]) e[1] = v; bins.set(k, e);
+  }
+  const len = u1 - u0; if (len < 10) return null;
+  const mid = [...bins.entries()].filter(([k]) => k * 3 >= u0 + .25 * len && k * 3 <= u0 + .85 * len).map(([, e]) => e);
+  if (mid.length < 3) return null;
+  const med = arr => { const q = arr.slice().sort((x, y) => x - y); return q[q.length >> 1]; };
+  const ww = med(mid.map(e => e[1] - e[0] + 1)), vm = med(mid.map(e => (e[0] + e[1]) / 2));
+  const oa = (mx - 64) + sn * u0 + cs * vm, ob = (64 - my) + cs * u0 - sn * vm;
+  // extensión por color: si la uña está pintada y contrasta con la piel, se sigue hacia la punta mientras el color siga igual
+  let lenX = len;
+  if (im) {
+    const px = (a, b) => { const x = Math.round(mx + a), y = Math.round(my - b); if (x < 0 || y < 0 || x > 127 || y > 127) return null; const o = (y * 128 + x) * 4; return [im[o], im[o + 1], im[o + 2]]; };
+    const at = (u, v) => px(u * sn + v * cs, u * cs - v * sn);
+    const mean = pts => { const q = pts.filter(Boolean); if (!q.length) return null; return [0, 1, 2].map(i => q.reduce((s0, c) => s0 + c[i], 0) / q.length); };
+    const dd = (A, B) => Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]);
+    const ref = mean([-.2, -.1, 0, .1, .2].flatMap(f => [at(u0 + len * .55, f * ww), at(u0 + len * .4, f * ww)]));
+    const skin = mean([-.35, 0, .35].map(f => at(u0 - len * .3, f * ww * 1.1)));
+    if (ref && skin && dd(ref, skin) > 70) {
+      let u = u1;
+      for (; u < u1 + .55 * len; u += 1.5) {
+        const c = mean([-.12, 0, .12].map(f => at(u + 1.5, f * ww)));
+        if (!c || dd(c, ref) > 62) break;
+      }
+      lenX = len + (u - u1);
+    }
+  }
+  return { oa, ob, dl, len, lenX, ww };
+}
+
+function cropInto(cx, cy, th, Sz) {
+  cctx.setTransform(1, 0, 0, 1, 0, 0); cctx.fillStyle = '#000'; cctx.fillRect(0, 0, 128, 128);
+  cctx.translate(64, 64); cctx.scale(128 / Sz, 128 / Sz); cctx.rotate(-(th + Math.PI / 2)); cctx.translate(-cx, -cy);
+  cctx.drawImage(fc, 0, 0); cctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+async function segOne(tr, fi, g, now) {
+  const Sz = 2.8 * g.w;
+  cropInto(g.cx, g.cy, g.cth, Sz);
+  const im = cctx.getImageData(0, 0, 128, 128).data;
+  for (let i = 0; i < 16384; i++) { const o = i * 4; segIn[i] = (im[o] / 255 - .5) * 2; segIn[16384 + i] = (im[o + 1] / 255 - .5) * 2; segIn[32768 + i] = (im[o + 2] / 255 - .5) * 2; }
+  const t0 = performance.now();
+  const out = await SEG.sess.run({ image: new ort.Tensor('float32', new Float32Array(segIn), [1, 3, 128, 128]) });
+  SEG.ms = SEG.ms ? lerp(SEG.ms, performance.now() - t0, .2) : performance.now() - t0;
+  const prob = out.probabilities.data;
+  if (CFG.dbg) { (window.__segs = window.__segs || {})[fi] = { crop: crop.toDataURL(), prob: Array.from(prob).map(v => Math.round(v * 255)) }; }
+  const r = analyzeMask(prob, im);
+  tr.nails = tr.nails || FINGERS.map(newEst);
+  { const e0 = tr.nails[fi]; e0.pres = lerp(e0.pres == null ? .7 : e0.pres, r ? 1 : 0, r ? .4 : .3); }   // ¿el modelo ve una uña aquí? (tapada por otra mano, dedo doblado hacia la palma…)
+  if (!r) return;
+  const k = Sz / 128, F = FINGERS[fi];
+  const w = r.ww * k, Ln = r.lenX * k;
+  if (w / (F.wk * g.S) < .55 || w / (F.wk * g.S) > 1.8 || Ln / g.Lb < .4 || Ln / g.Lb > 2.6) return;   // medida absurda: se ignora
+  tr.nails = tr.nails || FINGERS.map(newEst);
+  const e = tr.nails[fi], S = g.S, t = now;
+  if (e.n >= 4 && (Math.abs(w / S - e.w) / e.w > .25 || Math.abs(Ln / S - e.L) / e.L > .3)) return;      // se sale de lo que ya sabemos de esta uña
+  // punto de la cutícula en el lienzo y su posición respecto a la punta del dedo (a lo largo y a lo ancho del dedo)
+  const nx = -g.dy, ny = g.dx, cdx = Math.cos(g.cth), cdy = Math.sin(g.cth), cnx = -cdy, cny = cdx;
+  const Ox = g.cx + cnx * r.oa * k + cdx * r.ob * k, Oy = g.cy + cny * r.oa * k + cdy * r.ob * k;
+  const vx = Ox - g.tip.x, vy = Oy - g.tip.y;
+  const ta = (vx * nx + vy * ny) / S, tb = (vx * g.dx + vy * g.dy) / S;
+  const push = (h, v, cap) => { h.push(v); if (h.length > cap) h.shift(); };
+  push(e.h.a, ta, 7); push(e.h.b, tb, 7); push(e.h.d, (g.cth - g.th) + r.dl, 7); push(e.h.L, Ln / S, 15); push(e.h.w, w / S, 15);
+  const ma = med(e.h.a), mb = med(e.h.b), md = med(e.h.d), mL = med(e.h.L), mw = med(e.h.w);
+  if (e.n === 0) { e.a = ma; e.b = mb; e.d = md; e.L = mL; e.w = mw; e.fs = g.fs; e.f.a.f(ma, t); e.f.b.f(mb, t); e.f.d.f(md, t); e.f.L.f(mL, t); e.f.w.f(mw, t); }
+  else { e.a = e.f.a.f(ma, t); e.b = e.f.b.f(mb, t); e.d = e.f.d.f(md, t); e.L = e.f.L.f(mL, t); e.w = e.f.w.f(mw, t); e.fs = lerp(e.fs, g.fs, .25); }
+  e.n++; e.last = now;
+  if (e.n % 12 === 0 && e.n >= 12) savePrior(fi, e);
+}
+async function segLoop() {
+  let skip = 0;
+  for (;;) {
+    await new Promise(r => requestAnimationFrame(r));
+    if (!SEG.ready || !running || (++skip % 2)) continue;     // una uña cada dos cuadros: reparte el trabajo
+    const now = performance.now() / 1000, jobs = [];
+    for (const tr of tracks) {
+      if (now - tr.seen > .15) continue;
+      tr.nails = tr.nails || FINGERS.map(newEst);
+      FINGERS.forEach((F, fi) => { const g = fingerFrame(tr, F, tr.nails[fi]); if (g && g.vis > .2) jobs.push([tr, fi, g]); });
+    }
+    if (!jobs.length) continue;
+    const [tr, fi, g] = jobs[SEG.rr++ % jobs.length];
+    try { await segOne(tr, fi, g, now); } catch (e) { SEG.err = String((e && e.message) || e); console.warn('seg', e); }
+  }
+}
+
+/* Giroscopio virtual: orientación 3D de la mano (normal de la palma) a partir de los puntos 0, 5 y 17.
+   Con ella el brillo de cada uña se desplaza al girar la mano y la uña se oscurece al inclinarse, como un esmalte real. */
+function handGyro(tr) {
+  const P = tr.p, k = W, ux = P[5].x - P[0].x, uy = P[5].y - P[0].y, uz = (P[5].z - P[0].z) * k, vx = P[17].x - P[0].x, vy = P[17].y - P[0].y, vz = (P[17].z - P[0].z) * k;
+  let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const m = Math.hypot(nx, ny, nz) || 1; nx /= m; ny /= m; nz /= m;
+  const sg = Math.sign(nz) || 1;      // que apunte hacia la cámara
+  const g = tr.gy || (tr.gy = { nx: 0, ny: 0, nz: 1 });
+  g.nx = lerp(g.nx, nx * sg, .2); g.ny = lerp(g.ny, ny * sg, .2); g.nz = lerp(g.nz, Math.abs(nz), .2);
+  return g;
+}
+/* ───────── Render ───────── */
+function renderHands(t, now) {
+  for (const tr of tracks) {
+    const back = FORCE_BACK() || isBack(tr);
+    const fresh = now - tr.seen < .12;
+    const target = fresh ? 1 : 0;
+    tr.alpha = lerp(tr.alpha, target, target > tr.alpha ? .25 : .18);
+    if (tr.alpha < .02) continue;
+    tr.nails = tr.nails || FINGERS.map(newEst);
+    const gy = handGyro(tr);
+    FINGERS.forEach((F, fi) => {
+      const e = tr.nails[fi]; e.rr = null;
+      const g = fingerFrame(tr, F, e); if (!g || g.vis <= .005) return;
+      const refined = e.n >= 2;
+      if (!(FORCE_BACK() || isBack(tr)) && !(refined && (e.pres || 0) > .6)) return;   // mano de palma: solo se dibuja donde el modelo realmente ve una uña (puño, dedos doblados)
+      let ox, oy, ang, w, Lnat;
+      if (refined) {
+        const nx = -g.dy, ny = g.dx;
+        // topes de seguridad: la uña nunca se encoge de más, ni se aleja del dedo, ni se tuerce de más
+        w = clamp(e.w * g.S, .7 * F.wk * g.S, (fi === 4 ? 1.25 : 1.5) * F.wk * g.S);
+        const ca = clamp(e.a * g.S, fi === 0 ? -.85 * w : -.4 * w, fi === 0 ? .85 * w : .4 * w), cb = clamp(e.b * g.S, -2.6 * w, .4 * w);
+        ox = g.tip.x + nx * ca + g.dx * cb; oy = g.tip.y + ny * ca + g.dy * cb;
+        const dmax = fi === 0 ? .55 : .3;   // la uña real casi siempre sigue el eje del dedo; la máscara solo corrige unos grados
+        ang = g.th + clamp(e.d, -dmax, dmax);
+        Lnat = clamp((fi === 0 ? 1.12 : 1.08) * e.L * g.S * clamp(g.fs / e.fs, .6, 1.15), (fi === 0 ? 1.0 : 1.15) * w, (fi === 4 ? 2.0 : 2.3) * w);   // 1.08: el modelo no incluye del todo el borde libre
+      } else {
+        ox = g.dip.x + g.dx * .30 * g.L; oy = g.dip.y + g.dy * .30 * g.L; ang = g.th; w = F.wk * g.S; Lnat = g.Lb;
+      }
+      // filtro final: la posición sigue rápido a la mano, el tamaño casi no cambia
+      const OP = [3.5, .12, 1.6, 1.5];
+      const o = e.o || (e.o = { x: new OneEuro(OP[0], OP[1]), y: new OneEuro(OP[0], OP[1]), a: new OneEuro(OP[2], OP[3]), w: new OneEuro(.35, .01), L: new OneEuro(.35, .01), la: null });
+      let an = ang;
+      if (o.la != null) { while (an - o.la > Math.PI) an -= 2 * Math.PI; while (an - o.la < -Math.PI) an += 2 * Math.PI; }
+      ox = o.x.f(ox, now); oy = o.y.f(oy, now); an = o.a.f(an, now); o.la = an; ang = an; w = o.w.f(w, now); Lnat = o.L.f(Lnat, now);
+      const ext = LENGTHS[state.len].ext * w * clamp(g.fs, .3, 1);
+      // color y luz reales de la piel justo detrás de la cutícula (se lee pocas veces por segundo)
+      if (!e.amb || now - (e.ambT || 0) > .25) {
+        e.ambT = now;
+        try {
+          const sx = Math.round(ox - Math.cos(ang) * w * .45), sy = Math.round(oy - Math.sin(ang) * w * .45);
+          if (sx > 1 && sy > 1 && sx < W - 2 && sy < H - 2) {
+            const px = fctx.getImageData(sx - 1, sy - 1, 3, 3).data; let r0 = 0, g0 = 0, b0 = 0;
+            for (let i = 0; i < 9; i++) { r0 += px[i * 4]; g0 += px[i * 4 + 1]; b0 += px[i * 4 + 2]; }
+            r0 /= 9; g0 /= 9; b0 /= 9; const lum0 = .299 * r0 + .587 * g0 + .114 * b0;
+            e.amb = e.amb ? { r: lerp(e.amb.r, r0, .3), g: lerp(e.amb.g, g0, .3), b: lerp(e.amb.b, b0, .3), lum: lerp(e.amb.lum, lum0, .3) } : { r: r0, g: g0, b: b0, lum: lum0 };
+          }
+        } catch (err) { /* sin lectura de píxeles: se dibuja sin ajuste de luz */ }
+      }
+      if (CFG.dbg && fi === 2) (window.__nl = window.__nl || []).push([ox, oy, ang, w, Lnat, now]);
+      // margen para cubrir toda la uña real (costados y cutícula) y que no asome el borde
+      const padW = refined ? 1.07 : 1, back = refined ? .05 * w : 0;
+      e.rr = { tx: g.tip.x, ty: g.tip.y, th: g.th, S: g.S, ox, oy, ang, w, Lb: Lnat + back, pres: e.pres == null ? 1 : e.pres, vis: g.vis, fs: g.fs, back, refined, amb: e.amb ? { r: e.amb.r, g: e.amb.g, b: e.amb.b, lum: e.amb.lum } : null };
+      e.dr = [+ox.toFixed(1), +oy.toFixed(1), +ang.toFixed(3), +w.toFixed(1), +(Lnat + back + ext).toFixed(1), +(e.pres == null ? 1 : e.pres).toFixed(2)];
+      ctx.save();
+      ctx.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); ctx.rotate(ang);
+      const pr = e.pres == null ? 1 : e.pres, pk = clamp((pr - .2) / .4, 0, 1);
+      ctx.globalAlpha = (FORCE_BACK() || isBack(tr)) ? tr.alpha : tr.alpha * g.vis * pk;   // dorso de la mano: la uña siempre se ve sólida, nunca transparente
+      drawNail(ctx, state.design, state.shape, w * padW * WIDTHS[state.wid].k * (fi === 4 ? .97 : 1), (Lnat + back + ext) * (fi === 4 ? .97 : 1), fi + 1, t / 1000, 1, e.amb ? Object.assign(e.amb, { gs: clamp(-gy.nx * Math.sin(ang) + gy.ny * Math.cos(ang), -1, 1), tl: clamp(1 - gy.nz, 0, 1) }) : null);
+      if (window.__mctx) { const m = window.__mctx; m.save(); m.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); m.rotate(ang); nailPath(m, w * padW, Lnat + back + ext, state.shape); m.fillStyle = '#fff'; m.globalAlpha = 1; m.fill(); m.restore(); (window.__fing = window.__fing || {})[fi] = { x: g.tip.x, y: g.tip.y, vis: g.vis * tr.alpha, refined, ox, oy, ang, w, L: Lnat + back + ext, th: g.th, ed: e.d, ea: e.a, eb: e.b, pres: e.pres, n: e.n }; }
+      ctx.restore();
+    });
+  }
+  ctx.globalAlpha = 1;
+  // registro numérico (10 por segundo, máx. ~2.5 min): posiciones normalizadas, no imágenes
+  if (window.__recOn && now - (window.__logT || 0) > .1 && tracks.length) {
+    window.__logT = now; const L = window.__LOG || (window.__LOG = []);
+    L.push({ t: +now.toFixed(2), hands: tracks.filter(tr => now - tr.seen < .2).map(tr => ({ lab: labelOf(tr), back: isBack(tr), S: +tr.S.toFixed(1), gy: tr.gy ? [tr.gy.nx, tr.gy.ny, tr.gy.nz].map(v => +v.toFixed(2)) : null,
+      lm: tr.p.map(q => [+(q.x / W).toFixed(3), +(q.y / H).toFixed(3), +q.z.toFixed(3)]),
+      nails: (tr.nails || []).map(e => e && e.dr ? e.dr : null) })) });
+    if (L.length > 9000) L.shift();
+  }
+}
+
+/* ───────── Modo demostración (sin cámara): mano sintética para revisar el dibujo ───────── */
+const DEMO_HAND = [
+  [.50,.86],[.43,.80],[.35,.72],[.29,.64],[.24,.57],
+  [.40,.60],[.37,.47],[.355,.38],[.345,.31],
+  [.49,.57],[.49,.43],[.49,.33],[.49,.25],
+  [.575,.60],[.595,.47],[.61,.38],[.62,.31],
+  [.645,.65],[.685,.55],[.705,.48],[.72,.42]
+];
+const BONES = [[0,1,2,3,4],[0,5,6,7,8],[0,9,10,11,12],[0,13,14,15,16],[0,17,18,19,20]];
+function demoLandmarks(now, clean) {
+  const ang = .10 * Math.sin(now * .9), sc = 1 + .04 * Math.sin(now * .6);
+  const cx = .5, cy = .86;
+  return DEMO_HAND.map(([x, y], i) => {
+    let dx = (x - cx) * sc, dy = (y - cy) * sc;
+    const rx = dx * Math.cos(ang) - dy * Math.sin(ang), ry = dx * Math.sin(ang) + dy * Math.cos(ang);
+    let nx = cx + rx, ny = cy + ry;
+    if (window.__demoPalm) nx = 1 - nx;
+    if (CFG.noise && !clean) { nx += (Math.random() + Math.random() + Math.random() - 1.5) * 2 * CFG.noise; ny += (Math.random() + Math.random() + Math.random() - 1.5) * 2 * CFG.noise; }
+    return { x: nx, y: ny, z: -.002 * i };
+  });
+}
+function drawDemoBackdrop(lm) {
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#2a2433'); g.addColorStop(1, '#17131c');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const P = lm.map(p => ({ x: (mirror ? 1 - p.x : p.x) * W, y: p.y * H }));
+  const S = dist(P[0], P[9]);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#d9a98b';
+  // palma
+  ctx.fillStyle = '#d9a98b'; ctx.beginPath(); [0, 1, 5, 9, 13, 17].forEach((k, i) => i ? ctx.lineTo(P[k].x, P[k].y) : ctx.moveTo(P[k].x, P[k].y)); ctx.closePath(); ctx.fill();
+  BONES.forEach((b, bi) => {
+    ctx.lineWidth = S * (bi === 0 ? .21 : .17 - bi * .006);
+    ctx.beginPath(); b.slice(1).forEach((k, i) => i ? ctx.lineTo(P[k].x, P[k].y) : ctx.moveTo(P[k].x, P[k].y)); ctx.stroke();
+  });
+}
+
+/* ───────── Bucle principal ───────── */
+let demoSeen = 0;
+const STILL = { img: null, lm: null };
+function simT(t) { return CFG.sim ? { rot: .21 * Math.sin(.9 * t), sc: 1 + .12 * Math.sin(.7 * t), tx: 40 * Math.sin(1.1 * t), ty: 25 * Math.sin(.8 * t) } : { rot: 0, sc: 1, tx: 0, ty: 0 }; }
+window.__simT = simT;
+async function loadStill() {
+  const img = new Image(); img.src = CFG.still; await img.decode();
+  const j = await (await fetch(CFG.lmj)).json();
+  const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+  cv.width = W = Math.round(img.naturalWidth * k); cv.height = H = Math.round(img.naturalHeight * k);
+  fc.width = W; fc.height = H;
+  STILL.lm = j.map(([x, y]) => ({ x: x / img.naturalWidth, y: y / img.naturalHeight, z: 0 })); STILL.img = img;
+  $('intro').hidden = true; running = true; mirror = false; initSeg();
+}
+function frame(ts) {
+  requestAnimationFrame(frame);
+  if (!running || CFG.eval) return;
+  const now = ts / 1000;
+  if (scan.phase === 'replay') { replayTick(ts); return; }
+  if (CFG.still) {
+    if (!STILL.img) return;
+    const T = simT(now);
+    fctx.fillStyle = '#777'; fctx.fillRect(0, 0, W, H); fctx.save();
+    fctx.translate(W / 2 + T.tx, H / 2 + T.ty); fctx.rotate(T.rot); fctx.scale(T.sc, T.sc); fctx.translate(-W / 2, -H / 2);
+    fctx.drawImage(STILL.img, 0, 0, W, H); fctx.restore(); ctx.drawImage(fc, 0, 0);
+    const g3 = () => (Math.random() + Math.random() + Math.random() - 1.5) * 2;
+    const lmT = STILL.lm.map(q => { const dx = q.x * W - W / 2, dy = q.y * H - H / 2, c = Math.cos(T.rot), sn = Math.sin(T.rot);
+      return { x: (W / 2 + T.tx + T.sc * (dx * c - dy * sn)) / W, y: (H / 2 + T.ty + T.sc * (dx * sn + dy * c)) / H, z: q.z }; });
+    const lmN = CFG.noise ? lmT.map(q => ({ x: q.x + g3() * CFG.noise, y: q.y + g3() * CFG.noise * W / H, z: q.z + g3() * CFG.noise * .5 })) : lmT;
+    updateTracks([{ lm: lmN, label: 'Right' }], now);
+    renderHands(ts, now); return;
+  }
+  if (CFG.demo) {
+    const lm = demoLandmarks(now);
+    drawDemoBackdrop(lm);
+    updateTracks([{ lm, label: 'Right' }], now);
+    if (CFG.noise && tracks[0]) { const c = demoLandmarks(now, true)[8], q = tracks[0].p[8]; const e = Math.hypot(q.x - c.x * W, q.y - c.y * H); (window.__errs = window.__errs || []).push(e); window.__bf = window.__bf || [new OneEuro(1.2,.012), new OneEuro(1.2,.012)]; const raw = lm[8]; const bx = window.__bf[0].f(raw.x * W, now), by = window.__bf[1].f(raw.y * H, now); (window.__berrs = window.__berrs || []).push(Math.hypot(bx - c.x * W, by - c.y * H)); (window.__rerrs = window.__rerrs || []).push(Math.hypot(raw.x * W - c.x * W, raw.y * H - c.y * H)); }
+    renderHands(ts, now);
+    updateStatus(now);
+    return;
+  }
+  if (cam.readyState < 2) return;
+  drawVideo();
+  if (trackerReady && cam.currentTime !== lastVT) {
+    lastVT = cam.currentTime;
+    try {
+      const res = landmarker.detectForVideo(cam, performance.now());
+      const hs = res.handednesses || res.handedness || [];
+      const dets = (res.landmarks || []).map((lm, i) => ({ lm, label: (hs[i] && hs[i][0] && hs[i][0].categoryName) || 'Right' }));
+      if (dets.length) lastSeen = now;
+      updateTracks(dets, now);
+    } catch (e) { console.warn('detect', e); }
+  }
+  renderHands(ts, now);
+  scanTick(now);
+  if (scan.phase === 'idle') updateStatus(now);
+}
+let lastStatus = '';
+const lum = { v: 128, t: 0, c: null };
+function sceneLum(now) {      // brillo medio de la escena, 1 vez por segundo
+  if (now - lum.t < 1) return lum.v; lum.t = now;
+  try { if (!lum.c) { lum.c = document.createElement('canvas'); lum.c.width = lum.c.height = 12; }
+    const g = lum.c.getContext('2d', { willReadFrequently: true }); g.drawImage(cv, 0, 0, 12, 12);
+    const d = g.getImageData(0, 0, 12, 12).data; let a = 0; for (let i = 0; i < d.length; i += 4) a += .299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2];
+    lum.v = a / 144; } catch (e) {}
+  return lum.v;
+}
+let hintPrev = null;
+function handHint(now) {      // indicaciones inteligentes: muñeca visible, distancia, luz, inclinación, velocidad y si ya "ve" las uñas
+  const tr = tracks.filter(t => now - t.seen < .4).sort((a, b) => b.seen - a.seen)[0]; if (!tr) return '';
+  const P = tr.p, m = .025, mn = Math.min(W, H), inside = q => q.x > W * m && q.x < W * (1 - m) && q.y > H * m && q.y < H * (1 - m);
+  if (!inside(P[0])) return 'Move your hand farther away until your wrist is in view';
+  if ([4, 8, 12, 16, 20].some(k => !inside(P[k]))) return 'Keep all your fingertips inside the frame';
+  const len = Math.hypot(P[12].x - P[0].x, P[12].y - P[0].y) / mn;
+  if (len < .3) return 'Move a little closer to the camera';
+  if (sceneLum(now) < 55) return 'Find more light so the nails look right';
+  const gy = tr.gy; if (gy && gy.nz < .6) return 'Keep your hand flat, facing the camera';
+  let sp = 0; if (hintPrev && now - hintPrev.t < .5 && now > hintPrev.t) sp = Math.hypot(P[9].x - hintPrev.x, P[9].y - hintPrev.y) / mn / (now - hintPrev.t);
+  hintPrev = { x: P[9].x, y: P[9].y, t: now };
+  if (sp > .9) return 'Move a little slower';
+  const lock = (tr.nails || []).filter(e => e && e.n >= 2).length;
+  if (lock < 3) return 'Hold still: locking onto your nails…';
+  return '';
+}
+let hintShown = '', hintCand = '', hintSince = 0;
+function updateStatus(now) {
+  let s, ok = false;
+  if (!CFG.demo && trackerError) { s = trackerError; }
+  else if (!CFG.demo && !trackerReady) s = 'Loading hand tracking…';
+  else if (!tracks.length || (!CFG.demo && now - lastSeen > .9)) s = 'Show the back of your hand to the camera';
+  else if (calib.Left == null && calib.Right == null) s = 'Hold still for a moment…';
+  else if (tracks.some(t => isBack(t) && now - t.seen < .3)) { const h = handHint(now);
+    if (h !== hintCand) { hintCand = h; hintSince = now; }
+    if (now - hintSince > .45 || !hintShown && !h) hintShown = hintCand;      // el mensaje debe mantenerse un instante antes de cambiar
+    if (hintShown) s = hintShown; else { s = 'Perfect. Keep your hand just like this'; ok = true; } }
+  else s = 'Turn your hand to show the back';
+  if (s !== lastStatus) { lastStatus = s; setStatus(s, ok); }
+}
+
+/* ───────── Interfaz ───────── */
+const TABS = [['art', 'Designs'], ['col', 'Colors'], ['shape', 'Shape'], ['len', 'Length'], ['wid', 'Width']].filter(t => !TABS_HIDE.has(t[0]));
+function buildTabs() {
+  const el = $('tabs'); el.innerHTML = '';
+  TABS.filter(t => !TABS_HIDE.has(t[0])).forEach(([id, label]) => {
+    const b = document.createElement('button'); b.className = 'tab'; b.setAttribute('role', 'tab'); b.textContent = label;
+    b.setAttribute('aria-selected', state.tab === id); b.onclick = () => { state.tab = id; buildTabs(); buildChips(); };
+    el.appendChild(b);
+  });
+}
+function swatch(draw) {
+  const cvs = document.createElement('canvas'); cvs.width = 112; cvs.height = 128;
+  const c = cvs.getContext('2d'); c.translate(56, 128 - 14); c.rotate(-Math.PI / 2); draw(c);
+  return cvs;
+}
+function chip(label, pressed, canvas, onClick) {
+  const b = document.createElement('button'); b.className = 'chip'; b.setAttribute('aria-pressed', pressed);
+  const sw = document.createElement('div'); sw.className = 'sw'; sw.appendChild(canvas);
+  const sp = document.createElement('span'); sp.textContent = label;
+  b.append(sw, sp); b.onclick = onClick; return b;
+}
+function buildChips() {
+  const el = $('chips'); el.innerHTML = '';
+  if (state.tab === 'art' || state.tab === 'col') {
+    DESIGNS.filter(d => d.group === state.tab).forEach(d => {
+      el.appendChild(chip(d.name, state.design.id === d.id, swatch(c => { const w = 46, Lt = 70; drawNail(c, d, state.shape, w, Lt, 3, 0.6); }), () => { state.design = d; countTry('d:' + d.id); track('try'); buildChips(); }));
+    });
+  } else if (state.tab === 'shape') {
+    Object.entries(SHAPES).forEach(([id, s]) => {
+      el.appendChild(chip(s.name, state.shape === id, swatch(c => { drawNail(c, state.design, id, 46, 74, 3, 0.6); }), () => { state.shape = id; countTry('s:' + id); buildChips(); }));
+    });
+  } else if (state.tab === 'wid') {
+    WIDTHS.forEach(l => {
+      el.appendChild(chip(l.name, state.wid === l.id, swatch(c => { drawNail(c, state.design, state.shape, 40 * l.k * 1.05, 62, 3, 0.6); }), () => { state.wid = l.id; countTry('w:' + l.id); buildChips(); }));
+    });
+  } else {
+    LENGTHS.forEach(l => {
+      el.appendChild(chip(l.name, state.len === l.id, swatch(c => { const w = 40, Lb = 34; drawNail(c, state.design, state.shape, w, Lb + l.ext * w, 3, 0.6); }), () => { state.len = l.id; countTry('l:' + l.id); buildChips(); }));
+    });
+  }
+}
+function countTry(k) { try { const o = JSON.parse(localStorage.getItem('unas_tries') || '{}'); o[k] = (o[k] || 0) + 1; localStorage.setItem('unas_tries', JSON.stringify(o)); } catch (e) {} }
+
+function bookingText() {
+  return `Hi, I'd like to book nails: ${state.design.name}, ${SHAPES[state.shape].name.toLowerCase()} shape, ${LENGTHS[state.len].name.toLowerCase()} length.`;
+}
+function book() {
+  countTry('book'); track('book');
+  if (CFG.wa) { window.open(`https://wa.me/${CFG.wa}?text=${encodeURIComponent(bookingText())}`, '_blank'); return; }
+  if (CFG.book) { window.open(CFG.book, '_blank'); return; }
+  toast('The salon booking link opens here. It has not been set up yet.');
+}
+
+/* ───────── Grabación de 15 s ───────── */
+let rec = null, recChunks = [], recTimer = 0, recStart = 0, recBlob = null, recType = '';
+function pickType() {
+  const c = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  return c.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+}
+function startRec() {
+  if (!window.MediaRecorder || !cv.captureStream) { toast('Your browser cannot record video. Take a screenshot instead.'); return; }
+  recType = pickType(); recChunks = [];
+  const s = cv.captureStream(30);
+  rec = new MediaRecorder(s, recType ? { mimeType: recType, videoBitsPerSecond: 4e6 } : { videoBitsPerSecond: 4e6 });
+  rec.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
+  rec.onstop = () => {
+    clearInterval(recTimer); $('rec').classList.remove('on'); $('rec').querySelector('circle').style.strokeDashoffset = 213.6;
+    recBlob = new Blob(recChunks, { type: (rec && rec.mimeType) || recType || 'video/webm' });
+    showReview();
+  };
+  rec.start(250); recStart = performance.now(); $('rec').classList.add('on');
+  recTimer = setInterval(() => {
+    const p = clamp((performance.now() - recStart) / 15000, 0, 1);
+    $('rec').querySelector('circle').style.strokeDashoffset = 213.6 * (1 - p);
+    if (p >= 1) stopRec();
+  }, 100);
+}
+function stopRec() { if (rec && rec.state !== 'inactive') rec.stop(); }
+function showReview() {
+  const v = $('rv'); if (v.src) URL.revokeObjectURL(v.src);
+  v.src = URL.createObjectURL(recBlob); v.muted = true; v.play().catch(() => {});
+  $('review').hidden = false;
+  const file = new File([recBlob], 'mis-unas.' + (recBlob.type.includes('mp4') ? 'mp4' : 'webm'), { type: recBlob.type });
+  const canShare = navigator.canShare && navigator.canShare({ files: [file] });
+  $('share').textContent = canShare ? 'Share' : 'Save video';
+  $('share').onclick = async () => {
+    if (canShare) { try { await navigator.share({ files: [file], text: bookingText() }); } catch (e) {} }
+    else { const a = document.createElement('a'); a.href = v.src; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); }
+  };
+}
+
+
+/* ───────── Scan: grabar la mano una vez y probar diseños sobre esa grabación ─────────
+   Se guardan cuadros (JPEG, solo en la memoria del teléfono) y los números de cada uña. Al terminar, los números se suavizan
+   mirando cuadros anteriores Y posteriores (en vivo solo se puede mirar atrás), así que las uñas quedan quietas y bien pegadas. */
+window.__scan = null; const scan = { phase: 'idle', t0: 0, frames: [], busy: false, last: 0, rp: null, k: 1 };
+window.__scan = scan; const SCAN_WARM = 2.2, SCAN_DUR = +(Q.get('scandur') || 7), SCAN_FPS = 15, SCAN_MIN = +(Q.get('scanmin') || 15);
+function ring(p) { const c = $('rec').querySelector('circle'); if (c) c.style.strokeDashoffset = 213.6 * (1 - p); }
+function scanClick() {
+  if (scan.phase === 'warm' || scan.phase === 'cap' || scan.phase === 'proc') return;
+  if (!running) { toast('Open the camera first'); return; }
+  if (scan.phase === 'replay') leaveReplay();
+  scan.phase = 'warm'; scan.t0 = performance.now() / 1000; scan.frames = []; $('rec').classList.add('warm');
+  setStatus('Get ready: keep your whole hand in view', false);
+}
+function leaveReplay() {
+  scan.phase = 'idle'; $('btnLive').hidden = true; tracks = []; lastVT = -1;
+  if (scan.rp) { scan.rp.bm.forEach(b => b && b.close && b.close()); scan.rp = null; }
+  setStatus('Live camera', false);
+}
+function scanTick(now) {
+  if (scan.phase === 'warm') {
+    const t = now - scan.t0;
+    if (!tracks.some(tr => now - tr.seen < .3)) { scan.t0 = now; setStatus('Show your hand to start the scan', false); return; }
+    if (t > SCAN_WARM) { scan.phase = 'cap'; scan.t0 = now; scan.last = 0; scan.frames = []; $('rec').classList.remove('warm'); $('rec').classList.add('on'); }
+    else setStatus('Hold still for a moment… ' + Math.ceil(SCAN_WARM - t), false);
+  } else if (scan.phase === 'cap') {
+    const p = clamp((now - scan.t0) / SCAN_DUR, 0, 1); ring(p);
+    setStatus('Scanning: slowly turn your hand side to side', true);
+    if (!scan.busy && now - scan.last >= 1 / SCAN_FPS) scanCapture(now);
+    if (p >= 1) finishScan();
+  }
+}
+function scanCapture(now) {
+  scan.last = now; scan.busy = true; scan.k = Math.min(1, 1000 / Math.max(W, H));
+  const hands = [];
+  for (const tr of tracks) {
+    if (now - tr.seen > .2 || !tr.nails) continue;
+    const nails = tr.nails.map(e => e && e.rr ? Object.assign({}, e.rr) : null);
+    if (nails.some(Boolean)) hands.push({ key: labelOf(tr), alpha: tr.alpha, gy: tr.gy ? [tr.gy.nx, tr.gy.ny, tr.gy.nz] : [0, 0, 1], nails });
+  }
+  const idx = scan.frames.length; scan.frames.push({ t: now, hands, blob: null });
+  const sc = scan.sc || (scan.sc = document.createElement('canvas')); sc.width = Math.round(W * scan.k); sc.height = Math.round(H * scan.k);
+  sc.getContext('2d').drawImage(fc, 0, 0, sc.width, sc.height);
+  sc.toBlob(b => { scan.frames[idx].blob = b; scan.busy = false; }, 'image/jpeg', .86);
+}
+function gsm(a, s) {
+  const n = a.length, r = Math.ceil(3 * s), out = new Array(n).fill(null), wt = []; for (let k = -r; k <= r; k++) wt[k + r] = Math.exp(-k * k / (2 * s * s));
+  for (let i = 0; i < n; i++) { if (a[i] == null) continue; let sw = 0, sv = 0; for (let k = -r; k <= r; k++) { const j = i + k; if (j < 0 || j >= n || a[j] == null) continue; sw += wt[k + r]; sv += wt[k + r] * a[j]; } out[i] = sv / sw; }
+  return out;
+}
+function medf(a, r) {
+  return a.map((v, i) => { if (v == null) return null; const w = []; for (let j = Math.max(0, i - r); j <= Math.min(a.length - 1, i + r); j++) if (a[j] != null) w.push(a[j]); w.sort((x, y) => x - y); return w[w.length >> 1]; });
+}
+function medAll(a, r) {      // mediana de la ventana en todos los cuadros, también donde no hubo medida
+  return a.map((_, i) => { const w = []; for (let j = Math.max(0, i - r); j <= Math.min(a.length - 1, i + r); j++) if (a[j] != null) w.push(a[j]); if (!w.length) return null; w.sort((x, y) => x - y); return w[w.length >> 1]; });
+}
+function unwrapA(a) { let last = null; return a.map(v => { if (v == null) return null; if (last != null) { while (v - last > Math.PI) v -= 2 * Math.PI; while (v - last < -Math.PI) v += 2 * Math.PI; } last = v; return v; }); }
+function smoothScan() {
+  const F = scan.frames, n = F.length, fps = Math.max(2, (n - 1) / Math.max(.5, F[n - 1].t - F[0].t)), sg = sec => Math.max(.6, sec * fps),
+     keys = [...new Set(F.flatMap(f => f.hands.map(h => h.key)))];
+  F.forEach(f => f.sm = []);
+  for (const key of keys) {
+    const H_ = F.map(f => f.hands.find(h => h.key === key) || null);
+    const al = gsm(H_.map(h => h ? h.alpha : null), sg(.12)), gyc = [0, 1, 2].map(c => gsm(H_.map(h => h ? h.gy[c] : null), sg(.2)));
+    const nl = [0, 1, 2, 3, 4].map(fi => {
+      const N = H_.map(h => h && h.nails[fi] ? h.nails[fi] : null), g = k => N.map(x => x ? x[k] : null);
+      // El tamaño y la posición de la uña respecto al dedo no cambian de un cuadro a otro: se miden en el marco del dedo
+      // (largo del dedo = 1) y se toma la mediana de una ventana grande. Solo el dedo (punta, dirección, escala) se mueve cuadro a cuadro.
+      const good = N.map(x => x && x.refined && x.pres > .5 && x.S > 0 ? x : null);
+      const src = good.filter(Boolean).length >= 3 ? good : N.map(x => x && x.S > 0 ? x : null);   // si casi no hubo medidas firmes, se usan todas
+      const rel = src.map(x => { if (!x) return null; const dx = x.ox - x.tx, dy = x.oy - x.ty, c = Math.cos(x.th), sn = Math.sin(x.th);
+        return { u: (dx * c + dy * sn) / x.S, v: (-dx * sn + dy * c) / x.S, d: Math.atan2(Math.sin(x.ang - x.th), Math.cos(x.ang - x.th)), w: x.w / x.S, L: x.Lb / x.S, b: x.back / x.S }; });
+      const rk = k => gsm(medAll(rel.map(x => x ? x[k] : null), Math.round(1.6 * fps)), sg(.5));
+      const th = gsm(unwrapA(N.map(x => x ? x.th : null)), sg(.2)), S = gsm(N.map(x => x ? x.S : null), sg(.25));
+      return { N, th, S, u: rk('u'), v: rk('v'), d: rk('d'), w: rk('w'), L: rk('L'), b: rk('b'), tx: gsm(g('tx'), sg(.07)), ty: gsm(g('ty'), sg(.07)), pres: gsm(g('pres'), sg(.12)), vis: gsm(g('vis'), sg(.12)), fs: gsm(g('fs'), sg(.2)),
+        r: gsm(N.map(x => x && x.amb ? x.amb.r : null), sg(.25)), gg: gsm(N.map(x => x && x.amb ? x.amb.g : null), sg(.25)), b2: gsm(N.map(x => x && x.amb ? x.amb.b : null), sg(.25)), lum: gsm(N.map(x => x && x.amb ? x.amb.lum : null), sg(.25)) };
+    });
+    for (let i = 0; i < n; i++) {
+      if (!H_[i]) continue;
+      F[i].sm.push({ key, alpha: al[i], gy: gyc.map(c => c[i]), nails: nl.map(q => {
+        const x = q.N[i]; if (!x || q.u[i] == null || q.w[i] == null) return null;      // sin medida estable de esta uña en esa zona del video
+        const S = q.S[i], th = q.th[i], c = Math.cos(th), sn = Math.sin(th), u = q.u[i] * S, v = q.v[i] * S;
+        return { ox: q.tx[i] + u * c - v * sn, oy: q.ty[i] + u * sn + v * c, ang: th + q.d[i], w: q.w[i] * S, Lb: q.L[i] * S, pres: q.pres[i], vis: q.vis[i], fs: q.fs[i], back: q.b[i] * S, refined: true,
+          amb: q.r[i] == null ? null : { r: q.r[i], g: q.gg[i], b: q.b2[i], lum: q.lum[i] } };
+      }) });
+    }
+  }
+}
+async function finishScan() {
+  scan.phase = 'proc'; $('rec').classList.remove('on'); ring(0); setStatus('Processing your scan…', false);
+  while (scan.busy) await new Promise(r => setTimeout(r, 30));
+  const F = scan.frames.filter(f => f.blob);
+  window.__scanDbg = { all: scan.frames.length, withBlob: F.length, withHands: F.filter(f => f.hands.length).length };
+  if (F.length < SCAN_MIN || !F.some(f => f.hands.length)) { scan.phase = 'idle'; scan.frames = []; toast('The scan did not see your hand. Try again with more light.'); return; }
+  scan.frames = F; smoothScan();
+  const dur = F[F.length - 1].t - F[0].t + 1 / SCAN_FPS;
+  scan.rp = { bm: new Map(), i: -1, start: performance.now() / 1000, dur, last: null, ts0: F[0].t };
+  scan.phase = 'replay'; $('btnLive').hidden = false;
+  setStatus('Scan ready: try designs, shapes, lengths and widths', true);
+  toast('Scan ready. Change the design and see it on your hand.');
+}
+function replayTick(ts) {
+  const rp = scan.rp, F = scan.frames, n = F.length; if (!rp) return;
+  const el = (ts / 1000 - rp.start) % rp.dur; let i = 0; while (i + 1 < n && F[i + 1].t - rp.ts0 <= el) i++;
+  for (let k = 0; k < 4; k++) { const j = (i + k) % n; if (!rp.bm.has(j)) { rp.bm.set(j, null); createImageBitmap(F[j].blob).then(b => { if (rp.bm.has(j) && scan.rp === rp) rp.bm.set(j, b); else b.close(); }); } }
+  rp.bm.forEach((b, j) => { const d = (j - i + n) % n; if (d > 6 && d < n - 3) { if (b && b.close && b !== rp.last) b.close(); rp.bm.delete(j); } });
+  const bmI = rp.bm.get(i); if (bmI) rp.last = bmI;
+  if (rp.last) ctx.drawImage(rp.last, 0, 0, W, H);
+  for (const h of F[i].sm || []) {
+    h.nails.forEach((q, fi) => {
+      if (!q || q.ox == null || q.w == null) return;
+      const pk = clamp((q.pres - .1) / .3, 0, 1), a = h.alpha == null ? 1 : h.alpha; if (a < .02) return;
+      const ang = q.ang, w = q.w, padW = q.refined ? 1.07 : 1, ext = LENGTHS[state.len].ext * w * clamp(q.fs, .3, 1), gy = { nx: h.gy[0], ny: h.gy[1], nz: h.gy[2] };
+      ctx.save(); ctx.translate(q.ox - Math.cos(ang) * q.back, q.oy - Math.sin(ang) * q.back); ctx.rotate(ang); ctx.globalAlpha = Math.min(1, a * 1.15);
+      drawNail(ctx, state.design, state.shape, w * padW * WIDTHS[state.wid].k * (fi === 4 ? .97 : 1), (q.Lb + ext) * (fi === 4 ? .97 : 1), fi + 1, ts / 1000, 1,
+        q.amb ? Object.assign({}, q.amb, { gs: clamp(-gy.nx * Math.sin(ang) + gy.ny * Math.cos(ang), -1, 1), tl: clamp(1 - Math.abs(gy.nz), 0, 1) }) : null);
+      ctx.restore();
+    });
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ───────── Arranque ───────── */
+function bind() {
+  $('salon').textContent = CFG.salon;
+  if (!Q.has('dev')) { $('btnRecV').hidden = true; $('btnLog').hidden = true; $('btnExport').hidden = true; }   // herramientas de recolección de datos: solo con ?dev
+  $('book').onclick = book; $('bookRv').onclick = book;
+  $('rec').onclick = scanClick;
+  $('btnLive').onclick = leaveReplay;
+  $('shot').onclick = () => {
+    if (!running) { toast('Open the camera first'); return; }
+    cv.toBlob(async bl => {
+      if (!bl) { toast('Could not take the photo'); return; }
+      const f = new File([bl], 'my-nails.png', { type: 'image/png' });
+      try { if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], text: bookingText() }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+      const u = URL.createObjectURL(bl), a = document.createElement('a'); a.href = u; a.download = 'my-nails.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+      toast('Photo saved');
+    }, 'image/png');
+  };
+  $('again').onclick = () => { $('review').hidden = true; $('rv').pause(); };
+  /* Grabación: mientras está encendida se guarda (1) el video limpio de la cámara, sin uñas dibujadas, y (2) los números del movimiento.
+     Todo queda en tu teléfono; al parar se descargan dos archivos que tú decides si subes. */
+  let rec = null;
+  const dl = (blob, name) => { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 8000); };
+  const toggleRec = (withVideo) => {
+    if (!rec) {
+      if (!running) { toast('Open the camera first'); return; }
+      window.__LOG = []; window.__logT = 0; window.__recOn = true;
+      rec = { t0: performance.now(), chunks: [], mr: null, timer: null, ext: 'webm' };
+      try {
+        if (!withVideo) throw 0;
+        const st = fc.captureStream(30), mt = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
+        if (mt) { rec.ext = mt.startsWith('video/mp4') ? 'mp4' : 'webm'; rec.mr = new MediaRecorder(st, { mimeType: mt, videoBitsPerSecond: 3e6 }); rec.mr.ondataavailable = ev => ev.data.size && rec.chunks.push(ev.data); rec.mr.start(1000); }
+      } catch (err) { rec.mr = null; }
+      (withVideo ? $('btnRecV') : $('btnLog')).classList.add('on');
+      toast('Recording. Tap the button again to stop and save.');
+    } else {
+      const r = rec; rec = null; window.__recOn = false; clearInterval(r.timer);
+      $('btnLog').classList.remove('on'); $('btnRecV').classList.remove('on');
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+      const saveAll = () => {
+        try {
+          dl(new Blob([JSON.stringify({ version: 1, note: 'registro numérico de movimiento; sin imágenes', W, H, cam: facing, ua: navigator.userAgent.slice(0, 80), frames: window.__LOG || [] })], { type: 'application/json' }), 'movimiento-' + stamp + '.json');
+          if (r.chunks.length) setTimeout(() => dl(new Blob(r.chunks, { type: r.mr.mimeType || 'video/webm' }), 'video-limpio-' + stamp + '.' + r.ext), 600);
+          toast('Saved: ' + (window.__LOG || []).length + ' samples' + (r.chunks.length ? ' + clean video' : ''));
+        } catch (err) { toast('Could not save the recording'); }
+      };
+      if (r.mr && r.mr.state !== 'inactive') { r.mr.onstop = saveAll; r.mr.stop(); } else saveAll();
+    }
+  };
+  $('btnLog').onclick = () => toggleRec(false);
+  $('btnRecV').onclick = () => toggleRec(true);
+  $('btnCal').onclick = () => { calib = { Left: null, Right: null }; tracks = []; toast('Show the back of your hand'); };
+  $('btnFlip').onclick = async () => {
+    if (CFG.demo) { mirror = !mirror; return; }
+    facing = facing === 'user' ? 'environment' : 'user';
+    try { await startCamera(); } catch (e) { facing = facing === 'user' ? 'environment' : 'user'; toast('Could not switch cameras.'); }
+  };
+  $('go').onclick = async () => {
+    $('err').textContent = '';
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      $('err').textContent = 'This browser cannot use the camera here. Open the link over https in Safari or Chrome.'; return;
+    }
+    $('go').disabled = true; $('go').textContent = 'Opening camera…';
+    try { await startCamera(); }
+    catch (e) {
+      $('go').disabled = false; $('go').textContent = 'Turn on camera';
+      $('err').textContent = (e && e.name === 'NotAllowedError')
+        ? 'The camera is blocked. Allow it in your browser permissions and tap again.'
+        : 'Could not open the camera (' + ((e && e.name) || 'error') + ').';
+      return;
+    }
+    $('intro').hidden = true; running = true; setStatus('Loading hand tracking…');
+    ensureTracker();
+  };
+  $('vid').onchange = async ev => {
+    const f = ev.target.files && ev.target.files[0]; if (!f) return;
+    $('err').textContent = '';
+    try { await startFromVideo(f); }
+    catch (e) { $('err').textContent = 'Could not open that video (' + ((e && e.name) || 'error') + ').'; return; }
+    $('intro').hidden = true; running = true; setStatus('Loading hand tracking…');
+    ensureTracker();
+  };
+  // QR para abrir la página en el celular (solo cuando la página está en internet y se ve en computadora)
+  const web = /^https?:$/.test(location.protocol);
+  const desktop = matchMedia('(pointer:fine)').matches && innerWidth >= 700;
+  if (web && window.qrcode) {
+    try {
+      const q = window.qrcode(0, 'M'); q.addData(location.href.split('#')[0]); q.make();
+      const n = q.getModuleCount(), cell = Math.floor(112 / (n + 8)) || 1, c = $('qr').getContext('2d');
+      const size = cell * (n + 8); $('qr').width = size; $('qr').height = size;
+      c.fillStyle = '#fff'; c.fillRect(0, 0, size, size); c.fillStyle = '#000';
+      for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) c.fillRect((k + 4) * cell, (r + 4) * cell, cell, cell);
+      $('qr').style.width = '112px'; $('qr').style.height = '112px'; $('qr').style.imageRendering = 'pixelated';
+      $('qrBox').classList.add('on');
+    } catch (e) { console.warn('QR', e); }
+  }
+  $('btnExport').onclick = async () => {
+    const txt = window.__priorJSON();
+    let ok = false;
+    try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) { /* se intenta el archivo */ }
+    try { const u = URL.createObjectURL(new Blob([txt], { type: 'application/json' })), a = document.createElement('a'); a.href = u; a.download = 'medidas-unas-' + Date.now() + '.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); ok = true; } catch (e) { /* sin descarga */ }
+    toast(ok ? 'Measurements saved (numbers only, no photos)' : 'Could not save the measurements');
+  };
+  if (location.protocol === 'file:') $('fileNote').hidden = false;
+}
+let trackerStarted = false;
+function ensureTracker() {
+  if (trackerStarted) return; trackerStarted = true;
+  initSeg();
+  initTracker().catch(e => { console.error(e); trackerError = 'Hand tracking did not load. Check your connection and reload.'; });
+}
+/* ───────── Tienda: ?s=slug carga solo los diseños de esa tienda ───────── */
+function imgDesign(o, group) {
+  const d = { id: o.id, group: group || 'art', name: o.name, kind: 'img', base: o.base };
+  const im = new Image(); im.crossOrigin = 'anonymous'; im.decoding = 'async';
+  im.onload = () => { if (!$('chips').hidden) buildChips(); }; im.src = o.url; d.im = im; return d;
+}
+async function loadCatalog() {      // diseños de fotos reales del catálogo general (catalog.json en el sitio)
+  try { const r = await fetch('catalog.json', { cache: 'no-cache' }); if (!r.ok) return []; const j = await r.json();
+    return (j.designs || []).map(o => imgDesign({ id: 'cat:' + o.id, name: o.name, url: 'catalog/' + o.file, base: o.base }, o.group)); } catch (e) { return []; }
+}
+function track(kind) {
+  if (!CFG.store || !APP.SUPABASE_URL) return;
+  try { fetch(APP.SUPABASE_URL + '/rest/v1/rpc/track', { method: 'POST', keepalive: true, headers: { apikey: APP.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + APP.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_slug: CFG.store, p_kind: kind }) }); } catch (e) {}
+}
+function closedStore(msg) {
+  const sh = document.querySelector('.sheet'); if (!sh) return;
+  sh.querySelector('h1').textContent = msg; sh.querySelectorAll('p,ol,#qrBox,.ghost,#go').forEach(e => e.hidden = true);
+}
+async function loadStore() {
+  const cat = await loadCatalog();
+  if (!CFG.store) { DESIGNS.unshift(...cat); state.design = DESIGNS[0]; return; }
+  if (!APP.SUPABASE_URL) { closedStore('This try-on is not set up yet.'); return; }
+  let st = null;
+  try {
+    const r = await fetch(APP.SUPABASE_URL + '/rest/v1/rpc/get_store', { method: 'POST', headers: { apikey: APP.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + APP.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_slug: CFG.store }) });
+    if (r.ok) st = await r.json();
+  } catch (e) {}
+  if (!st) { closedStore('We could not find this salon. Scan the code again.'); return; }
+  CFG.salon = st.name || ''; $('salon').textContent = CFG.salon; document.title = CFG.salon + ' · Nail Try-On';
+  if (!st.active) { closedStore(CFG.salon + ': the nail try-on is not available right now. Please ask the salon.'); return; }
+  if (st.booking_url && /^https:\/\//.test(st.booking_url)) CFG.book = st.booking_url;
+  if (st.phone && !CFG.wa) CFG.wa = '';
+  const own = (st.designs || []).map(o => imgDesign({ id: 'st:' + o.id, name: o.name, url: APP.SUPABASE_URL + '/storage/v1/object/public/designs/' + o.path }));
+  const pick = new Set(st.builtin || []), all = DESIGNS.concat(cat);
+  const keep = pick.size ? all.filter(d => pick.has(d.id)) : (own.length ? [] : all);
+  DESIGNS.length = 0; DESIGNS.push(...own, ...keep);
+  if (!DESIGNS.some(d => d.group === 'col')) TABS_HIDE.add('col');
+  if (!DESIGNS.some(d => d.group === 'art')) { TABS_HIDE.add('art'); state.tab = 'col'; }
+  state.design = DESIGNS[0];
+  track('open');
+}
+window.__store = { CFG, DESIGNS };
+buildTabs(); buildChips(); bind();
+loadStore().then(() => { buildTabs(); buildChips(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && rec && rec.state === 'recording') stopRec(); });
+requestAnimationFrame(frame);
+if (CFG.demo) { $('intro').hidden = true; running = true; mirror = false; }
+if (CFG.still) loadStill().catch(e => console.error('still', e));
+
+/* ───────── Evaluación sin conexión con un video (pruebas internas): ?clip=archivo.webm&eval ───────── */
+if (CFG.eval && CFG.clip) {
+  let evTs = 1;
+  const mc = document.createElement('canvas'), mctx = mc.getContext('2d', { willReadFrequently: true });
+  window.__evalReady = (async () => {
+    cam.muted = true; cam.src = CFG.clip; await new Promise(r => cam.onloadedmetadata = r);
+    sizeCanvas(); fc.width = W; fc.height = H; mirror = false; $("intro").hidden = true; running = true; mc.width = W; mc.height = H; window.__mctx = mctx;
+    await initTracker(); await initSeg(); return { W, H, dur: cam.duration, err: SEG.err, trackerError };
+  })();
+  window.__eval = async (t, nseg) => {
+    await new Promise(r => { cam.onseeked = r; cam.currentTime = t; });
+    fctx.drawImage(cam, 0, 0, W, H); ctx.drawImage(fc, 0, 0);
+    const res = landmarker.detectForVideo(cam, evTs += 33);
+    const hs = res.handednesses || res.handedness || [];
+    const dets = (res.landmarks || []).map((lm, i) => ({ lm, label: (hs[i] && hs[i][0] && hs[i][0].categoryName) || 'Right' }));
+    updateTracks(dets, t);
+    for (let rep = 0; rep < (nseg || 1); rep++) {
+      for (const tr of tracks) { tr.nails = tr.nails || FINGERS.map(newEst);
+        for (let fi = 0; fi < 5; fi++) { const g = fingerFrame(tr, FINGERS[fi], tr.nails[fi]); if (g && g.vis > .6) await segOne(tr, fi, g, t + rep * .12); } }
+    }
+    const clean = fctx.getImageData(0, 0, W, H).data;
+    mctx.clearRect(0, 0, W, H); mctx.fillStyle = '#000'; mctx.fillRect(0, 0, W, H); window.__fing = {};
+    for (const tr of tracks) tr.alpha = 1;
+    renderHands(t * 1000, t);
+    const f = fctx.getImageData(0, 0, W, H).data, m = mctx.getImageData(0, 0, W, H).data;
+    const tr0 = tracks[0]; const allTips = tr0 ? FINGERS.map(F => tr0.p[F.tip]) : [];
+    let tp = 0, fp = 0, fn = 0; const per = [0, 0, 0, 0, 0].map(() => ({ tp: 0, fp: 0, fn: 0 }));
+    const R = 0.11 * Math.max(W, H);
+    for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) {
+      let near = -1, nd = 1e9; allTips.forEach((q, i) => { const d = Math.hypot(q.x - x, q.y - y); if (d < nd) { nd = d; near = i; } });
+      if (nd > R) continue;
+      const o = (y * W + x) * 4, r = f[o], gg = f[o + 1], b = f[o + 2];
+      const gt = (r > 90 && gg < .5 * r && b < .55 * r) || (b > r + 35 && b >= gg - 5 && b > 110), dr = m[o] > 128;
+      const k = gt && dr ? 'tp' : dr ? 'fp' : gt ? 'fn' : null; if (!k) continue;
+      if (k === 'tp') tp++; else if (k === 'fp') fp++; else fn++; per[near][k]++;
+    }
+    const iou = tp / Math.max(1, tp + fp + fn);
+    // geometría: eje, centro y largo de la uña roja real vs la dibujada
+    const geo = [];
+    for (let i = 0; i < 5; i++) {
+      const q = allTips[i], fg = window.__fing[i]; if (!q || !fg) { geo.push(null); continue; }
+      let n = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0; const pts = [];
+      for (let y = Math.max(0, q.y - R | 0); y < Math.min(H, q.y + R); y++) for (let x = Math.max(0, q.x - R | 0); x < Math.min(W, q.x + R); x++) {
+        const dq = Math.hypot(x - q.x, y - q.y); if (dq > R || allTips.some((q2, j) => j !== i && Math.hypot(x - q2.x, y - q2.y) < dq)) continue; const o = (y * W + x) * 4, r = clean[o], gg = clean[o + 1], b = clean[o + 2];
+        if ((r > 90 && gg < .5 * r && b < .55 * r) || (b > r + 35 && b >= gg - 5 && b > 110)) { n++; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; pts.push(x, y); }
+      }
+      if (n < 150) { geo.push(null); continue; }
+      const mx = sx / n, my = sy / n, cxx = sxx / n - mx * mx, cyy = syy / n - my * my, cxy = sxy / n - mx * my;
+      const gang = .5 * Math.atan2(2 * cxy, cxx - cyy);
+      let tmin = 1e9, tmax = -1e9; for (let k = 0; k < pts.length; k += 2) { const tt = (pts[k] - mx) * Math.cos(gang) + (pts[k + 1] - my) * Math.sin(gang); tmin = Math.min(tmin, tt); tmax = Math.max(tmax, tt); }
+      let da = (((fg.ang - gang) % Math.PI) + Math.PI) % Math.PI; if (da > Math.PI / 2) da = Math.PI - da;
+      const dcx = fg.ox + Math.cos(fg.ang) * fg.L / 2, dcy = fg.oy + Math.sin(fg.ang) * fg.L / 2;
+      geo.push({ dang: da * 180 / Math.PI, dcen: Math.hypot(dcx - mx, dcy - my) / fg.w, lenr: fg.L / Math.max(1, tmax - tmin), wr: fg.w / Math.max(1, 2 * 2 * Math.sqrt(Math.min(cxx + cyy - Math.hypot(cxx - cyy, 2 * cxy), 1e9) / 2 + 1e-6) * 1.0) });
+    }
+    return { geo, t, hands: dets.length, tracked: tracks.length, tp, fp, fn, iou, prec: tp / Math.max(1, tp + fp), rec: tp / Math.max(1, tp + fn), per: per.map(q => q.tp / Math.max(1, q.tp + q.fp + q.fn)), refined: tr0 ? tr0.nails.map(e => e.n) : [] };
+  };
+  window.__evalImg = async (url, nseg, reps) => {
+    const im = new Image(); im.src = url; await im.decode();
+    window.__reset(); let res = null;
+    for (let k = 0; k < (reps || 6); k++) {
+      fctx.drawImage(im, 0, 0, W, H); ctx.drawImage(fc, 0, 0);
+      const r2 = landmarker.detectForVideo(fc, evTs += 100);
+      const hs = r2.handednesses || r2.handedness || [];
+      const dets = (r2.landmarks || []).map((lm, i) => ({ lm, label: (hs[i] && hs[i][0] && hs[i][0].categoryName) || 'Right' }));
+      const tt = 10 + k * .4 + (window.__tbase = (window.__tbase || 0) + 3);
+      updateTracks(dets, tt);
+      for (let rep = 0; rep < (nseg || 2); rep++) for (const tr of tracks) { tr.nails = tr.nails || FINGERS.map(newEst);
+        for (let fi = 0; fi < 5; fi++) { const g = fingerFrame(tr, FINGERS[fi], tr.nails[fi]); if (g && g.vis > .35) await segOne(tr, fi, g, tt + rep * .15); } }
+      res = { hands: dets.length, tt };
+    }
+    mctx.clearRect(0, 0, W, H); mctx.fillStyle = '#000'; mctx.fillRect(0, 0, W, H); window.__fing = {};
+    for (const tr of tracks) tr.alpha = 1;
+    renderHands(res.tt * 1000, res.tt + .5);
+    return res;
+  };
+    window.__evalShot = () => cv.toDataURL('image/png');
+  window.__reset = () => { tracks.length = 0; };
+}
+
+/* para el portal: miniatura de cada diseño del catálogo (se generan al publicar) */
+window.__swatches = () => DESIGNS.filter(d => d.kind !== 'img').map(d => {
+  const c = document.createElement('canvas'); c.width = 168; c.height = 224; const g = c.getContext('2d');
+  g.translate(84, 224 - 18); g.rotate(-Math.PI / 2); drawNail(g, d, 'almond', 92, 176, 3, .6);
+  return { id: d.id, name: d.name, group: d.group, png: c.toDataURL('image/png') };
+});
+/* ayuda para pruebas internas */
+window.__sheet = () => {
+  const ds = DESIGNS, sh = Object.keys(SHAPES); const o = document.createElement('canvas'); o.width = 1200; o.height = 640;
+  const c = o.getContext('2d'); c.fillStyle = '#1b1720'; c.fillRect(0, 0, o.width, o.height);
+  ds.forEach((d, i) => { c.save(); c.translate(40 + (i % 12) * 96, 150 + Math.floor(i / 12) * 150); c.rotate(-Math.PI / 2); drawNail(c, d, 'almond', 52, 90, 3, .6); c.restore(); });
+  sh.forEach((s, i) => { [0, 1, 2, 3].forEach(l => { c.save(); c.translate(40 + i * 190 + l * 44, 600); c.rotate(-Math.PI / 2); const w = 36; drawNail(c, DESIGNS[12], s, w, 30 + LENGTHS[l].ext * w, 3, .6); c.restore(); }); });
+  return o.toDataURL('image/png');
+};
+})();
+</script>
+</body>
+</html>

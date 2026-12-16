@@ -150,6 +150,7 @@ label.ghost{display:grid;place-items:center;cursor:pointer;font-size:14px}
 </div>
 <div id="toast" role="status"></div>
 
+<script src="config.js"></script>
 <script>
 //---------------------------------------------------------------------
 //
@@ -2464,8 +2465,11 @@ const CFG = {
   demo: Q.has('demo'),
   noise: +(Q.get('noise')||0), sim: Q.has('sim'), clip: Q.get('clip') || '', eval: Q.has('eval'),
   still: Q.get('still') || '', lmj: Q.get('lmj') || '', dbg: Q.has('debug'),
-  model: Q.get('model') || 'nail_seg_v3.onnx'
+  model: Q.get('model') || 'nail_seg_v3.onnx',
+  store: (Q.get('s') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 48)
 };
+const APP = window.APP_CONFIG || {};
+const TABS_HIDE = new Set();
 if (/^[0-9a-f]{6}$/i.test(CFG.brand)) document.documentElement.style.setProperty('--brand', '#' + CFG.brand);
 
 const MP_VER = '0.10.14';
@@ -2599,6 +2603,12 @@ function fillDesign(c, d, w, Lt, seed, t) {
         c.beginPath(); c.arc(x, y, s, 0, 6.2832); c.fill();
       }
       c.globalAlpha = 1; break;
+    }
+    case 'img': {      // diseño recortado de una foto real: la punta de la foto va hacia la punta de la uña
+      const im = d.im;
+      if (!im || !im.complete || !im.naturalWidth) { c.fillStyle = d.base || '#efd3cb'; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); break; }
+      const iw = im.naturalWidth, ih = im.naturalHeight, ww = w * 1.06;
+      c.save(); c.transform(0, ww / iw, -(Lt + 2) / ih, 0, Lt + 1, -ww / 2); c.drawImage(im, 0, 0); c.restore(); break;
     }
     case 'jelly': {
       c.fillStyle = d.c; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
@@ -3335,10 +3345,10 @@ function updateStatus(now) {
 }
 
 /* ───────── Interfaz ───────── */
-const TABS = [['art', 'Designs'], ['col', 'Colors'], ['shape', 'Shape'], ['len', 'Length'], ['wid', 'Width']];
+const TABS = [['art', 'Designs'], ['col', 'Colors'], ['shape', 'Shape'], ['len', 'Length'], ['wid', 'Width']].filter(t => !TABS_HIDE.has(t[0]));
 function buildTabs() {
   const el = $('tabs'); el.innerHTML = '';
-  TABS.forEach(([id, label]) => {
+  TABS.filter(t => !TABS_HIDE.has(t[0])).forEach(([id, label]) => {
     const b = document.createElement('button'); b.className = 'tab'; b.setAttribute('role', 'tab'); b.textContent = label;
     b.setAttribute('aria-selected', state.tab === id); b.onclick = () => { state.tab = id; buildTabs(); buildChips(); };
     el.appendChild(b);
@@ -3359,7 +3369,7 @@ function buildChips() {
   const el = $('chips'); el.innerHTML = '';
   if (state.tab === 'art' || state.tab === 'col') {
     DESIGNS.filter(d => d.group === state.tab).forEach(d => {
-      el.appendChild(chip(d.name, state.design.id === d.id, swatch(c => { const w = 46, Lt = 70; drawNail(c, d, state.shape, w, Lt, 3, 0.6); }), () => { state.design = d; countTry('d:' + d.id); buildChips(); }));
+      el.appendChild(chip(d.name, state.design.id === d.id, swatch(c => { const w = 46, Lt = 70; drawNail(c, d, state.shape, w, Lt, 3, 0.6); }), () => { state.design = d; countTry('d:' + d.id); track('try'); buildChips(); }));
     });
   } else if (state.tab === 'shape') {
     Object.entries(SHAPES).forEach(([id, s]) => {
@@ -3381,7 +3391,7 @@ function bookingText() {
   return `Hi, I'd like to book nails: ${state.design.name}, ${SHAPES[state.shape].name.toLowerCase()} shape, ${LENGTHS[state.len].name.toLowerCase()} length.`;
 }
 function book() {
-  countTry('book');
+  countTry('book'); track('book');
   if (CFG.wa) { window.open(`https://wa.me/${CFG.wa}?text=${encodeURIComponent(bookingText())}`, '_blank'); return; }
   if (CFG.book) { window.open(CFG.book, '_blank'); return; }
   toast('The salon booking link opens here. It has not been set up yet.');
@@ -3657,7 +3667,50 @@ function ensureTracker() {
   initSeg();
   initTracker().catch(e => { console.error(e); trackerError = 'Hand tracking did not load. Check your connection and reload.'; });
 }
+/* ───────── Tienda: ?s=slug carga solo los diseños de esa tienda ───────── */
+function imgDesign(o, group) {
+  const d = { id: o.id, group: group || 'art', name: o.name, kind: 'img', base: o.base };
+  const im = new Image(); im.crossOrigin = 'anonymous'; im.decoding = 'async';
+  im.onload = () => { if (!$('chips').hidden) buildChips(); }; im.src = o.url; d.im = im; return d;
+}
+async function loadCatalog() {      // diseños de fotos reales del catálogo general (catalog.json en el sitio)
+  try { const r = await fetch('catalog.json', { cache: 'no-cache' }); if (!r.ok) return []; const j = await r.json();
+    return (j.designs || []).map(o => imgDesign({ id: 'cat:' + o.id, name: o.name, url: 'catalog/' + o.file, base: o.base }, o.group)); } catch (e) { return []; }
+}
+function track(kind) {
+  if (!CFG.store || !APP.SUPABASE_URL) return;
+  try { fetch(APP.SUPABASE_URL + '/rest/v1/rpc/track', { method: 'POST', keepalive: true, headers: { apikey: APP.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + APP.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_slug: CFG.store, p_kind: kind }) }); } catch (e) {}
+}
+function closedStore(msg) {
+  const sh = document.querySelector('.sheet'); if (!sh) return;
+  sh.querySelector('h1').textContent = msg; sh.querySelectorAll('p,ol,#qrBox,.ghost,#go').forEach(e => e.hidden = true);
+}
+async function loadStore() {
+  const cat = await loadCatalog();
+  if (!CFG.store) { DESIGNS.unshift(...cat); state.design = DESIGNS[0]; return; }
+  if (!APP.SUPABASE_URL) { closedStore('This try-on is not set up yet.'); return; }
+  let st = null;
+  try {
+    const r = await fetch(APP.SUPABASE_URL + '/rest/v1/rpc/get_store', { method: 'POST', headers: { apikey: APP.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + APP.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_slug: CFG.store }) });
+    if (r.ok) st = await r.json();
+  } catch (e) {}
+  if (!st) { closedStore('We could not find this salon. Scan the code again.'); return; }
+  CFG.salon = st.name || ''; $('salon').textContent = CFG.salon; document.title = CFG.salon + ' · Nail Try-On';
+  if (!st.active) { closedStore(CFG.salon + ': the nail try-on is not available right now. Please ask the salon.'); return; }
+  if (st.booking_url && /^https:\/\//.test(st.booking_url)) CFG.book = st.booking_url;
+  if (st.phone && !CFG.wa) CFG.wa = '';
+  const own = (st.designs || []).map(o => imgDesign({ id: 'st:' + o.id, name: o.name, url: APP.SUPABASE_URL + '/storage/v1/object/public/designs/' + o.path }));
+  const pick = new Set(st.builtin || []), all = DESIGNS.concat(cat);
+  const keep = pick.size ? all.filter(d => pick.has(d.id)) : (own.length ? [] : all);
+  DESIGNS.length = 0; DESIGNS.push(...own, ...keep);
+  if (!DESIGNS.some(d => d.group === 'col')) TABS_HIDE.add('col');
+  if (!DESIGNS.some(d => d.group === 'art')) { TABS_HIDE.add('art'); state.tab = 'col'; }
+  state.design = DESIGNS[0];
+  track('open');
+}
+window.__store = { CFG, DESIGNS };
 buildTabs(); buildChips(); bind();
+loadStore().then(() => { buildTabs(); buildChips(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && rec && rec.state === 'recording') stopRec(); });
 requestAnimationFrame(frame);
 if (CFG.demo) { $('intro').hidden = true; running = true; mirror = false; }
@@ -3742,6 +3795,12 @@ if (CFG.eval && CFG.clip) {
   window.__reset = () => { tracks.length = 0; };
 }
 
+/* para el portal: miniatura de cada diseño del catálogo (se generan al publicar) */
+window.__swatches = () => DESIGNS.filter(d => d.kind !== 'img').map(d => {
+  const c = document.createElement('canvas'); c.width = 168; c.height = 224; const g = c.getContext('2d');
+  g.translate(84, 224 - 18); g.rotate(-Math.PI / 2); drawNail(g, d, 'almond', 92, 176, 3, .6);
+  return { id: d.id, name: d.name, group: d.group, png: c.toDataURL('image/png') };
+});
 /* ayuda para pruebas internas */
 window.__sheet = () => {
   const ds = DESIGNS, sh = Object.keys(SHAPES); const o = document.createElement('canvas'); o.width = 1200; o.height = 640;
