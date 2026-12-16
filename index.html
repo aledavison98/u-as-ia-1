@@ -2921,6 +2921,37 @@ function updateTracks(dets, now) {
 function isBack(tr) { const c = calib[labelOf(tr)]; return c == null ? null : Math.sign(tr.sgn) === c; }
 
 /* ───────── Render ───────── */
+// Diseño pintado sobre la uña real detectada: la base, la cutícula y los costados salen de la máscara;
+// desde la mitad hacia la punta se une con la forma y el largo que eligió la clienta (estira hacia la punta).
+function paintOnMask(e, g, F, fi, ox, oy, ang, w, Lnat, back, ext, wk, t, amb) {
+  const Lt = Lnat + back + ext, X0 = Math.ceil(.55 * w), Wc = Math.ceil(Lt + X0 + .5 * w), Hc = Math.ceil(2.3 * w), Y0 = Hc / 2;
+  if (Wc < 8 || Hc < 8 || Wc > 2000 || Hc > 2000) return null;
+  const nc = e.nc || (e.nc = document.createElement('canvas')), mc = e.mc || (e.mc = document.createElement('canvas'));
+  if (nc.width !== Wc || nc.height !== Hc) { nc.width = mc.width = Wc; nc.height = mc.height = Hc; }
+  const n = nc.getContext('2d'), m = mc.getContext('2d');
+  const Ox = ox - Math.cos(ang) * back, Oy = oy - Math.sin(ang) * back, wg = F.wk * g.S;
+  // máscara: uña detectada (marco del dedo → marco de la uña)
+  m.setTransform(1, 0, 0, 1, 0, 0); m.globalCompositeOperation = 'source-over'; m.clearRect(0, 0, Wc, Hc);
+  m.translate(X0, Y0); m.rotate(-ang); m.translate(g.tip.x - Ox, g.tip.y - Oy); m.rotate(g.th);
+  m.translate(MG.u0 * wg, MG.v0 * wg); m.scale((MG.u1 - MG.u0) * wg / MG.U, (MG.v1 - MG.v0) * wg / MG.V);
+  m.imageSmoothingEnabled = true; m.imageSmoothingQuality = 'high'; m.drawImage(e.mkC, 0, 0);
+  m.setTransform(1, 0, 0, 1, 0, 0); m.translate(X0, Y0);
+  // solo esta uña: ventana suave alrededor de donde la esperamos (quita pedazos de uñas vecinas)
+  m.globalCompositeOperation = 'destination-in';
+  m.save(); m.translate(Lnat * .5, 0); m.scale(Lnat * .5 + .45 * w, .62 * w);
+  const rg = m.createRadialGradient(0, 0, 0, 0, 0, 1); rg.addColorStop(0, '#fff'); rg.addColorStop(.82, '#fff'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+  m.fillStyle = rg; m.fillRect(-1, -1, 2, 2); m.restore();
+  // estirar hacia la punta: forma y largo elegidos, desde la mitad de la uña natural
+  m.globalCompositeOperation = 'source-over';
+  const eg = m.createLinearGradient(Lnat * .42, 0, Lnat * .72, 0); eg.addColorStop(0, 'rgba(255,255,255,0)'); eg.addColorStop(1, '#fff');   // unión suave, sin escalón
+  nailPath(m, w * wk, Lt, state.shape); m.fillStyle = eg; m.fill();
+  // diseño un poco más grande que la uña; la máscara lo recorta
+  n.setTransform(1, 0, 0, 1, 0, 0); n.globalCompositeOperation = 'source-over'; n.clearRect(0, 0, Wc, Hc);
+  n.translate(X0 - .3 * w, Y0);
+  drawNail(n, state.design, state.shape, w * wk * 1.22, Lt + .3 * w, fi + 1, t, 1, amb);
+  n.setTransform(1, 0, 0, 1, 0, 0); n.globalCompositeOperation = 'destination-in'; n.drawImage(mc, 0, 0); n.globalCompositeOperation = 'source-over';
+  return { nc, mc, X0, Y0, Ox, Oy };
+}
 function drawVideo() {
   if (fc.width !== W || fc.height !== H) { fc.width = W; fc.height = H; }
   if (mirror) { fctx.save(); fctx.translate(W, 0); fctx.scale(-1, 1); fctx.drawImage(cam, 0, 0, W, H); fctx.restore(); }
@@ -2948,7 +2979,7 @@ async function initSeg() {
     ort.env.wasm.wasmPaths = ORT_BASE; ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = true;   // corre en segundo plano, sin frenar el video
     const r = await fetch(CFG.model); if (!r.ok) throw new Error('modelo ' + r.status);
     SEG.sess = await ort.InferenceSession.create(await r.arrayBuffer(), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
-    SEG.ready = true; if (!CFG.eval) segLoop();
+    SEG.ready = true;
   } catch (e) { SEG.err = String((e && e.message) || e); console.warn('Segmentación de uñas no disponible; uso solo los puntos de la mano.', e); }
 }
 
@@ -2981,6 +3012,9 @@ if (/^https?:$/.test(location.protocol) && !CFG.eval) fetch('prior.json', { cach
   if (j && Array.isArray(j.fingers) && !PRIOR) PRIOR = j.fingers;
 }).catch(() => {});
 window.__priorJSON = () => JSON.stringify({ version: 1, note: 'medidas normalizadas por el tamaño de la mano; sin imágenes', fingers: PRIOR || [] });
+window.__segState = () => ({ ready: SEG.ready, err: SEG.err, ms: SEG.ms, rr: SEG.rr, running, now: performance.now() / 1000, seen: tracks.map(t => t.seen), vis: tracks.map(tr => FINGERS.map((F, fi) => { const g = fingerFrame(tr, F, (tr.nails || [])[fi]); return g ? +g.vis.toFixed(2) : null; })) });
+window.__mkAscii = fi => { const e = tracks[0] && tracks[0].nails && tracks[0].nails[fi]; if (!e || !e.mkA) return 'null'; const o = []; for (let j = 0; j < MG.V; j += 2) { let r = ''; for (let i = 0; i < MG.U; i++) r += e.mkA[j * MG.U + i] > 128 ? '#' : e.mkA[j * MG.U + i] > 30 ? '+' : '.'; o.push(r); } return o.join('\n'); };
+window.__mkdbg = () => tracks.map(tr => (tr.nails || []).map(e => [e.n, e.mkN || 0, Math.round(e.mkTot || 0)]));
 window.__nails = () => (tracks[0] && tracks[0].nails || []).map(e => ({ a: e.a, b: e.b, d: e.d, L: e.L, w: e.w, n: e.n }));
 function savePrior(fi, e) {
   try {
@@ -3068,7 +3102,11 @@ function analyzeMask(p, im) {
       lenX = len + (u - u1);
     }
   }
-  return { oa, ob, dl, len, lenX, ww };
+  // solo la mancha de ESTA uña (sin pedazos de uñas vecinas), con un margen de 3 px para el borde suave
+  const kd = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (keep[y * N + x]) for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < N && Y < N) kd[Y * N + X] = 1; }
+  for (let i = 0; i < N * N; i++) kd[i] *= p[i];
+  return { oa, ob, dl, len, lenX, ww, km: kd };
 }
 
 function cropInto(cx, cy, th, Sz) {
@@ -3076,10 +3114,76 @@ function cropInto(cx, cy, th, Sz) {
   cctx.translate(64, 64); cctx.scale(128 / Sz, 128 / Sz); cctx.rotate(-(th + Math.PI / 2)); cctx.translate(-cx, -cy);
   cctx.drawImage(fc, 0, 0); cctx.setTransform(1, 0, 0, 1, 0, 0);
 }
+/* Máscara real de cada uña, guardada en el marco del dedo (punta = 0, eje del dedo, unidades = ancho del dedo).
+   Como el marco sigue a los puntos de la mano, la máscara ya viene compensada por el movimiento; cada lectura nueva
+   se mezcla con las anteriores (suaviza el temblor entre cuadros). Se pinta el diseño SOBRE esta máscara, como ModiFace. */
+const MG = { U: 84, V: 40, u0: -2.4, u1: 1.65, v0: -1.05, v1: 1.05 };
+const USE_MASK = !Q.has('nomask');
+function fuseMask(e, g, prob, Sz, F) {
+  const wg = F.wk * g.S, a = -(g.cth + Math.PI / 2), ca = Math.cos(a), sa = Math.sin(a), k = 128 / Sz;
+  const d = [Math.cos(g.th), Math.sin(g.th)], n = [-d[1], d[0]];
+  const N = MG.U * MG.V, mk = e.mk || (e.mk = new Float32Array(N)), first = !e.mkN;
+  const al = first ? 1 : .45;
+  for (let j = 0; j < MG.V; j++) {
+    const v = (MG.v0 + (j + .5) / MG.V * (MG.v1 - MG.v0)) * wg;
+    for (let i = 0; i < MG.U; i++) {
+      const u = (MG.u0 + (i + .5) / MG.U * (MG.u1 - MG.u0)) * wg;
+      const qx = g.tip.x + u * d[0] + v * n[0] - g.cx, qy = g.tip.y + u * d[1] + v * n[1] - g.cy;
+      const px = 64 + (qx * ca - qy * sa) * k - .5, py = 64 + (qx * sa + qy * ca) * k - .5;
+      if (px < 0 || py < 0 || px > 126 || py > 126) continue;          // fuera del recorte: se queda lo que ya sabíamos
+      const x0 = px | 0, y0 = py | 0, fx = px - x0, fy = py - y0, o = y0 * 128 + x0;
+      const pv = (prob[o] * (1 - fx) + prob[o + 1] * fx) * (1 - fy) + (prob[o + 128] * (1 - fx) + prob[o + 129] * fx) * fy;
+      const c = j * MG.U + i; mk[c] = first ? pv : mk[c] + al * (pv - mk[c]);
+    }
+  }
+  e.mkN = (e.mkN || 0) + 1;
+  // imagen de la máscara (alfa suave) para dibujarla escalada y con bordes suaves
+  const mc = e.mkC || (e.mkC = Object.assign(document.createElement('canvas'), { width: MG.U, height: MG.V }));
+  // limpieza: se rellenan los huecos de cada corte transversal y se suaviza el borde (nada de bordes mordidos)
+  const fl = e.mkF || (e.mkF = new Float32Array(N)), bl = e.mkB || (e.mkB = new Float32Array(N)); fl.set(mk);
+  const jc = (MG.V - 1) / 2, jr = Math.round(.85 / (MG.v1 - MG.v0) * MG.V);
+  for (let i = 0; i < MG.U; i++) {
+    let a0 = -1, a1 = -1;
+    for (let j = Math.max(0, Math.floor(jc - jr)); j <= Math.min(MG.V - 1, Math.ceil(jc + jr)); j++) if (mk[j * MG.U + i] > .5) { if (a0 < 0) a0 = j; a1 = j; }
+    if (a0 >= 0) for (let j = a0; j <= a1; j++) { const c = j * MG.U + i; fl[c] = Math.max(fl[c], .8); }
+  }
+  for (let j = 0; j < MG.V; j++) for (let i = 0; i < MG.U; i++) {
+    let sm = 0, wt = 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const y = j + dj, x = i + di; if (x < 0 || y < 0 || x >= MG.U || y >= MG.V) continue; const ww = (di || dj) ? 1 : 2; sm += ww * fl[y * MG.U + x]; wt += ww; }
+    bl[j * MG.U + i] = sm / wt;
+  }
+  const mx = mc.getContext('2d'), id = mx.createImageData(MG.U, MG.V); let tot = 0;
+  for (let c = 0; c < N; c++) { const t = clamp((bl[c] - .32) / .26, 0, 1), aa = t * t * (3 - 2 * t); tot += aa; const o = c * 4; id.data[o] = id.data[o + 1] = id.data[o + 2] = 255; id.data[o + 3] = Math.round(aa * 255); }
+  mx.putImageData(id, 0, 0); e.mkTot = tot;
+  const A = e.mkA || (e.mkA = new Uint8Array(N)); for (let c = 0; c < N; c++) A[c] = id.data[c * 4 + 3];
+  e.mg = maskGeom(A);
+}
+// geometría de la uña sacada de su propia máscara (como el artículo): centro, dirección, ancho y largo, en el marco del dedo
+function maskGeom(A) {
+  let sw = 0, su = 0, sv = 0;
+  const du = (MG.u1 - MG.u0) / MG.U, dv = (MG.v1 - MG.v0) / MG.V;
+  for (let j = 0; j < MG.V; j++) for (let i = 0; i < MG.U; i++) { const a = A[j * MG.U + i] / 255; if (a < .5) continue; const u = MG.u0 + (i + .5) * du, v = MG.v0 + (j + .5) * dv; sw += a; su += a * u; sv += a * v; }
+  if (sw < 25) return null;
+  const mu = su / sw, mv = sv / sw; let cuu = 0, cvv = 0, cuv = 0;
+  for (let j = 0; j < MG.V; j++) for (let i = 0; i < MG.U; i++) { const a = A[j * MG.U + i] / 255; if (a < .5) continue; const u = MG.u0 + (i + .5) * du - mu, v = MG.v0 + (j + .5) * dv - mv; cuu += a * u * u; cvv += a * v * v; cuv += a * u * v; }
+  cuu /= sw; cvv /= sw; cuv /= sw;
+  const dth = clamp(.5 * Math.atan2(2 * cuv, cuu - cvv), -.35, .35), c = Math.cos(dth), sn = Math.sin(dth);
+  const ss = [], pp = [];
+  for (let j = 0; j < MG.V; j++) for (let i = 0; i < MG.U; i++) { const a = A[j * MG.U + i] / 255; if (a < .5) continue; const u = MG.u0 + (i + .5) * du - mu, v = MG.v0 + (j + .5) * dv - mv; ss.push(u * c + v * sn); pp.push(-u * sn + v * c); }
+  ss.sort((x, y) => x - y); pp.sort((x, y) => x - y);
+  const q = (a, f) => a[Math.min(a.length - 1, Math.max(0, Math.round(f * (a.length - 1))))];
+  const s0 = q(ss, .02), s1 = q(ss, .985), wd = q(pp, .97) - q(pp, .03);
+  if (s1 - s0 < .4 || wd < .45) return null;
+  return { mu, mv, dth, s0, s1, wd };
+}
 async function segOne(tr, fi, g, now) {
-  const Sz = 2.8 * g.w;
-  cropInto(g.cx, g.cy, g.cth, Sz);
-  const im = cctx.getImageData(0, 0, 128, 128).data;
+  // dos escalas, como los modelos en cascada: un recorte amplio (contexto) y, ya ubicada la uña, uno cercano (detalle fino) alternados
+  const e0 = tr.nails && tr.nails[fi], close = USE_MASK && e0 && e0.n >= 4 && (e0.mkN || 0) % 2 === 1;
+  const Sz = (close ? 2.05 : 2.8) * g.w;
+  return segRun(tr, fi, g, now, segPrep(g, Sz), Sz);
+}
+function segPrep(g, Sz) { cropInto(g.cx, g.cy, g.cth, Sz); return cctx.getImageData(0, 0, 128, 128).data; }
+async function segRun(tr, fi, g, now, im, Sz) {
   for (let i = 0; i < 16384; i++) { const o = i * 4; segIn[i] = (im[o] / 255 - .5) * 2; segIn[16384 + i] = (im[o + 1] / 255 - .5) * 2; segIn[32768 + i] = (im[o + 2] / 255 - .5) * 2; }
   const t0 = performance.now();
   const out = await SEG.sess.run({ image: new ort.Tensor('float32', new Float32Array(segIn), [1, 3, 128, 128]) });
@@ -3096,6 +3200,7 @@ async function segOne(tr, fi, g, now) {
   tr.nails = tr.nails || FINGERS.map(newEst);
   const e = tr.nails[fi], S = g.S, t = now;
   if (e.n >= 4 && (Math.abs(w / S - e.w) / e.w > .25 || Math.abs(Ln / S - e.L) / e.L > .3)) return;      // se sale de lo que ya sabemos de esta uña
+  if (USE_MASK) fuseMask(e, g, r.km, Sz, F);      // solo lecturas que pasaron los filtros de arriba, y solo la mancha de esta uña
   // punto de la cutícula en el lienzo y su posición respecto a la punta del dedo (a lo largo y a lo ancho del dedo)
   const nx = -g.dy, ny = g.dx, cdx = Math.cos(g.cth), cdy = Math.sin(g.cth), cnx = -cdy, cny = cdx;
   const Ox = g.cx + cnx * r.oa * k + cdx * r.ob * k, Oy = g.cy + cny * r.oa * k + cdy * r.ob * k;
@@ -3109,21 +3214,20 @@ async function segOne(tr, fi, g, now) {
   e.n++; e.last = now;
   if (e.n % 12 === 0 && e.n >= 12) savePrior(fi, e);
 }
-async function segLoop() {
-  let skip = 0;
-  for (;;) {
-    await new Promise(r => requestAnimationFrame(r));
-    if (!SEG.ready || !running || (++skip % 2)) continue;     // una uña cada dos cuadros: reparte el trabajo
-    const now = performance.now() / 1000, jobs = [];
-    for (const tr of tracks) {
-      if (now - tr.seen > .15) continue;
-      tr.nails = tr.nails || FINGERS.map(newEst);
-      FINGERS.forEach((F, fi) => { const g = fingerFrame(tr, F, tr.nails[fi]); if (g && g.vis > .2) jobs.push([tr, fi, g]); });
-    }
-    if (!jobs.length) continue;
-    const [tr, fi, g] = jobs[SEG.rr++ % jobs.length];
-    try { await segOne(tr, fi, g, now); } catch (e) { SEG.err = String((e && e.message) || e); console.warn('seg', e); }
+/* La uña se recorta en el MISMO cuadro en que se detectaron los puntos de la mano (si no, en movimiento el recorte
+   queda corrido respecto a la mano). Mientras el modelo trabaja en segundo plano, el video sigue fluido. */
+function segKick(now) {
+  if (!SEG.ready || SEG.busy || !running) return;
+  const jobs = [];
+  for (const tr of tracks) {
+    if (now - tr.seen > .05) continue;
+    tr.nails = tr.nails || FINGERS.map(newEst);
+    FINGERS.forEach((F, fi) => { const g = fingerFrame(tr, F, tr.nails[fi]); if (g && g.vis > .2) jobs.push([tr, fi, g]); });
   }
+  if (!jobs.length) return;
+  const [tr, fi, g] = jobs[SEG.rr++ % jobs.length];
+  SEG.busy = true;
+  segOne(tr, fi, g, now).catch(e => { SEG.err = String((e && e.message) || e); console.warn('seg', e); }).finally(() => { SEG.busy = false; });
 }
 
 /* Giroscopio virtual: orientación 3D de la mano (normal de la palma) a partir de los puntos 0, 5 y 17.
@@ -3164,6 +3268,13 @@ function renderHands(t, now) {
       } else {
         ox = g.dip.x + g.dx * .30 * g.L; oy = g.dip.y + g.dy * .30 * g.L; ang = g.th; w = F.wk * g.S; Lnat = g.Lb;
       }
+      const MGx = (USE_MASK && refined && e.mg && e.mkN >= 2) ? e.mg : null;
+      if (MGx) {     // la uña real manda: base, dirección, ancho y largo salen de su máscara
+        const wg = F.wk * g.S, nx = -g.dy, ny = g.dx, c = Math.cos(MGx.dth), sn = Math.sin(MGx.dth);
+        const bu = MGx.mu + MGx.s0 * c, bv = MGx.mv + MGx.s0 * sn;
+        ox = g.tip.x + (bu * g.dx + bv * nx) * wg; oy = g.tip.y + (bu * g.dy + bv * ny) * wg;
+        ang = g.th + MGx.dth; w = MGx.wd * wg; Lnat = Math.max((MGx.s1 - MGx.s0) * wg, .9 * w, .92 * Lnat);   // el largo por color (uñas pintadas largas) no se pierde
+      }
       // filtro final: la posición sigue rápido a la mano, el tamaño casi no cambia
       const OP = [3.5, .12, 1.6, 1.5];
       const o = e.o || (e.o = { x: new OneEuro(OP[0], OP[1]), y: new OneEuro(OP[0], OP[1]), a: new OneEuro(OP[2], OP[3]), w: new OneEuro(.35, .01), L: new OneEuro(.35, .01), la: null });
@@ -3189,9 +3300,20 @@ function renderHands(t, now) {
       const padW = refined ? 1.07 : 1, back = refined ? .05 * w : 0;
       e.rr = { tx: g.tip.x, ty: g.tip.y, th: g.th, S: g.S, ox, oy, ang, w, Lb: Lnat + back, pres: e.pres == null ? 1 : e.pres, vis: g.vis, fs: g.fs, back, refined, amb: e.amb ? { r: e.amb.r, g: e.amb.g, b: e.amb.b, lum: e.amb.lum } : null };
       e.dr = [+ox.toFixed(1), +oy.toFixed(1), +ang.toFixed(3), +w.toFixed(1), +(Lnat + back + ext).toFixed(1), +(e.pres == null ? 1 : e.pres).toFixed(2)];
+      const pr = e.pres == null ? 1 : e.pres, pk = clamp((pr - .2) / .4, 0, 1);
+      const wk = WIDTHS[state.wid].k * (fi === 4 ? .97 : 1);
+      const ambX = e.amb ? Object.assign(e.amb, { gs: clamp(-gy.nx * Math.sin(ang) + gy.ny * Math.cos(ang), -1, 1), tl: clamp(1 - gy.nz, 0, 1) }) : null;
+      const PM = (USE_MASK && refined && e.mkC && e.mkN >= 2 && e.mkTot > 40) ? paintOnMask(e, g, F, fi, ox, oy, ang, w, Lnat, back, ext * (fi === 4 ? .97 : 1), wk, t / 1000, ambX) : null;
+      if (PM) {
+        ctx.save(); ctx.translate(PM.Ox, PM.Oy); ctx.rotate(ang);
+        ctx.globalAlpha = (FORCE_BACK() || isBack(tr)) ? tr.alpha : tr.alpha * g.vis * pk;
+        ctx.drawImage(PM.nc, -PM.X0, -PM.Y0); ctx.restore();
+        if (window.__mctx) { const mm = window.__mctx; mm.save(); mm.translate(PM.Ox, PM.Oy); mm.rotate(ang); mm.globalAlpha = 1; mm.drawImage(PM.mc, -PM.X0, -PM.Y0); mm.restore();
+          (window.__fing = window.__fing || {})[fi] = { x: g.tip.x, y: g.tip.y, vis: g.vis * tr.alpha, refined, ox, oy, ang, w, L: Lnat + back + ext, th: g.th, ed: e.d, ea: e.a, eb: e.b, pres: e.pres, n: e.n, mask: 1 }; }
+        return;
+      }
       ctx.save();
       ctx.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); ctx.rotate(ang);
-      const pr = e.pres == null ? 1 : e.pres, pk = clamp((pr - .2) / .4, 0, 1);
       ctx.globalAlpha = (FORCE_BACK() || isBack(tr)) ? tr.alpha : tr.alpha * g.vis * pk;   // dorso de la mano: la uña siempre se ve sólida, nunca transparente
       drawNail(ctx, state.design, state.shape, w * padW * WIDTHS[state.wid].k * (fi === 4 ? .97 : 1), (Lnat + back + ext) * (fi === 4 ? .97 : 1), fi + 1, t / 1000, 1, e.amb ? Object.assign(e.amb, { gs: clamp(-gy.nx * Math.sin(ang) + gy.ny * Math.cos(ang), -1, 1), tl: clamp(1 - gy.nz, 0, 1) }) : null);
       if (window.__mctx) { const m = window.__mctx; m.save(); m.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); m.rotate(ang); nailPath(m, w * padW, Lnat + back + ext, state.shape); m.fillStyle = '#fff'; m.globalAlpha = 1; m.fill(); m.restore(); (window.__fing = window.__fing || {})[fi] = { x: g.tip.x, y: g.tip.y, vis: g.vis * tr.alpha, refined, ox, oy, ang, w, L: Lnat + back + ext, th: g.th, ed: e.d, ea: e.a, eb: e.b, pres: e.pres, n: e.n }; }
@@ -3274,7 +3396,7 @@ function frame(ts) {
     const lmT = STILL.lm.map(q => { const dx = q.x * W - W / 2, dy = q.y * H - H / 2, c = Math.cos(T.rot), sn = Math.sin(T.rot);
       return { x: (W / 2 + T.tx + T.sc * (dx * c - dy * sn)) / W, y: (H / 2 + T.ty + T.sc * (dx * sn + dy * c)) / H, z: q.z }; });
     const lmN = CFG.noise ? lmT.map(q => ({ x: q.x + g3() * CFG.noise, y: q.y + g3() * CFG.noise * W / H, z: q.z + g3() * CFG.noise * .5 })) : lmT;
-    updateTracks([{ lm: lmN, label: 'Right' }], now);
+    updateTracks([{ lm: lmN, label: 'Right' }], now); segKick(now);
     renderHands(ts, now); return;
   }
   if (CFG.demo) {
@@ -3296,6 +3418,7 @@ function frame(ts) {
       const dets = (res.landmarks || []).map((lm, i) => ({ lm, label: (hs[i] && hs[i][0] && hs[i][0].categoryName) || 'Right' }));
       if (dets.length) lastSeen = now;
       updateTracks(dets, now);
+      segKick(now);
     } catch (e) { console.warn('detect', e); }
   }
   renderHands(ts, now);
@@ -3472,7 +3595,7 @@ function scanCapture(now) {
   const hands = [];
   for (const tr of tracks) {
     if (now - tr.seen > .2 || !tr.nails) continue;
-    const nails = tr.nails.map(e => e && e.rr ? Object.assign({}, e.rr) : null);
+    const nails = tr.nails.map(e => e && e.rr ? Object.assign({}, e.rr, { mkA: (USE_MASK && e.mkA && e.mkN >= 2 && e.mkTot > 40) ? e.mkA.slice() : null }) : null);
     if (nails.some(Boolean)) hands.push({ key: labelOf(tr), alpha: tr.alpha, gy: tr.gy ? [tr.gy.nx, tr.gy.ny, tr.gy.nz] : [0, 0, 1], nails });
   }
   const idx = scan.frames.length; scan.frames.push({ t: now, hands, blob: null });
@@ -3517,7 +3640,11 @@ function smoothScan() {
       F[i].sm.push({ key, alpha: al[i], gy: gyc.map(c => c[i]), nails: nl.map(q => {
         const x = q.N[i]; if (!x || q.u[i] == null || q.w[i] == null) return null;      // sin medida estable de esta uña en esa zona del video
         const S = q.S[i], th = q.th[i], c = Math.cos(th), sn = Math.sin(th), u = q.u[i] * S, v = q.v[i] * S;
-        return { ox: q.tx[i] + u * c - v * sn, oy: q.ty[i] + u * sn + v * c, ang: th + q.d[i], w: q.w[i] * S, Lb: q.L[i] * S, pres: q.pres[i], vis: q.vis[i], fs: q.fs[i], back: q.b[i] * S, refined: true,
+        // máscara promediada con los cuadros vecinos (antes y después): borde quieto
+        let mkA = null; { const R0 = Math.max(1, Math.round(.15 * fps)), acc = new Float32Array(MG.U * MG.V); let wt = 0;
+          for (let j = Math.max(0, i - R0); j <= Math.min(n - 1, i + R0); j++) { const y = q.N[j]; if (!y || !y.mkA) continue; const ww = 1 / (1 + Math.abs(j - i)); wt += ww; for (let k = 0; k < acc.length; k++) acc[k] += ww * y.mkA[k]; }
+          if (wt > 0) { mkA = new Uint8ClampedArray(acc.length); for (let k = 0; k < acc.length; k++) mkA[k] = acc[k] / wt; } }
+        return { tx: q.tx[i], ty: q.ty[i], th, S, mkA, ox: q.tx[i] + u * c - v * sn, oy: q.ty[i] + u * sn + v * c, ang: th + q.d[i], w: q.w[i] * S, Lb: q.L[i] * S, pres: q.pres[i], vis: q.vis[i], fs: q.fs[i], back: q.b[i] * S, refined: true,
           amb: q.r[i] == null ? null : { r: q.r[i], g: q.gg[i], b: q.b2[i], lum: q.lum[i] } };
       }) });
     }
@@ -3548,6 +3675,18 @@ function replayTick(ts) {
       if (!q || q.ox == null || q.w == null) return;
       const pk = clamp((q.pres - .1) / .3, 0, 1), a = h.alpha == null ? 1 : h.alpha; if (a < .02) return;
       const ang = q.ang, w = q.w, padW = q.refined ? 1.07 : 1, ext = LENGTHS[state.len].ext * w * clamp(q.fs, .3, 1), gy = { nx: h.gy[0], ny: h.gy[1], nz: h.gy[2] };
+      const ambR = q.amb ? Object.assign({}, q.amb, { gs: clamp(-gy.nx * Math.sin(ang) + gy.ny * Math.cos(ang), -1, 1), tl: clamp(1 - Math.abs(gy.nz), 0, 1) }) : null;
+      if (q.mkA) {
+        const key = h.key + fi, pe = rp.pe || (rp.pe = {}), e = pe[key] || (pe[key] = { mkC: Object.assign(document.createElement('canvas'), { width: MG.U, height: MG.V }) });
+        if (e.src !== q.mkA) { const mx = e.mkC.getContext('2d'), id = mx.createImageData(MG.U, MG.V); for (let c = 0; c < q.mkA.length; c++) { const o = c * 4; id.data[o] = id.data[o + 1] = id.data[o + 2] = 255; id.data[o + 3] = q.mkA[c]; } mx.putImageData(id, 0, 0); e.src = q.mkA; }
+        let ox = q.ox, oy = q.oy, an = ang, ww = w, Ln = q.Lb - q.back;
+        const mg = e.mgSrc === q.mkA ? e.mg : (e.mgSrc = q.mkA, e.mg = maskGeom(q.mkA));
+        if (mg) { const wg = FINGERS[fi].wk * q.S, dx = Math.cos(q.th), dy = Math.sin(q.th), c = Math.cos(mg.dth), sn = Math.sin(mg.dth), bu = mg.mu + mg.s0 * c, bv = mg.mv + mg.s0 * sn;
+          ox = q.tx + (bu * dx - bv * dy) * wg; oy = q.ty + (bu * dy + bv * dx) * wg; an = q.th + mg.dth; ww = mg.wd * wg; Ln = Math.max((mg.s1 - mg.s0) * wg, .9 * ww); }
+        const ext2 = LENGTHS[state.len].ext * ww * clamp(q.fs, .3, 1), bk = .05 * ww;
+        const PM = paintOnMask(e, { tip: { x: q.tx, y: q.ty }, th: q.th, S: q.S }, FINGERS[fi], fi, ox, oy, an, ww, Ln, bk, ext2 * (fi === 4 ? .97 : 1), WIDTHS[state.wid].k * (fi === 4 ? .97 : 1), ts / 1000, ambR);
+        if (PM) { ctx.save(); ctx.translate(PM.Ox, PM.Oy); ctx.rotate(an); ctx.globalAlpha = Math.min(1, a * 1.15); ctx.drawImage(PM.nc, -PM.X0, -PM.Y0); ctx.restore(); return; }
+      }
       ctx.save(); ctx.translate(q.ox - Math.cos(ang) * q.back, q.oy - Math.sin(ang) * q.back); ctx.rotate(ang); ctx.globalAlpha = Math.min(1, a * 1.15);
       drawNail(ctx, state.design, state.shape, w * padW * WIDTHS[state.wid].k * (fi === 4 ? .97 : 1), (q.Lb + ext) * (fi === 4 ? .97 : 1), fi + 1, ts / 1000, 1,
         q.amb ? Object.assign({}, q.amb, { gs: clamp(-gy.nx * Math.sin(ang) + gy.ny * Math.cos(ang), -1, 1), tl: clamp(1 - Math.abs(gy.nz), 0, 1) }) : null);
