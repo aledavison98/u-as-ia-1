@@ -70,15 +70,6 @@
     </section>
 
     <section class="card">
-      <h2>Last 30 days</h2>
-      <div class="stats">
-        <div class="stat"><b id="stO">0</b><span>Times opened</span></div>
-        <div class="stat"><b id="stT">0</b><span>Designs tried</span></div>
-        <div class="stat"><b id="stB">0</b><span>Booking taps</span></div>
-      </div>
-    </section>
-
-    <section class="card">
       <h2>Your designs</h2>
       <p class="mute small">Designs made from your photos show first. Then pick which catalog designs you also want to offer. If you pick none, your clients see only your own designs (or the full catalog while you have none).</p>
       <div class="thumbs" id="own"></div>
@@ -88,12 +79,13 @@
     </section>
 
     <section class="card">
-      <h2>Send us photos of your work</h2>
-      <p class="mute small">Upload clear photos of nails you have done (good light, nails in focus). We cut out the designs and add them to your try-on.</p>
+      <h2>Request new designs</h2>
+      <p class="mute small">Send us photos of the designs you want to add to your try-on. We cut them out and add them for your clients. Clear photos with good light work best.</p>
       <div class="list">
         <input id="files" type="file" accept="image/*" multiple>
-        <label>Note (optional)<textarea id="note" maxlength="300" placeholder="Example: add the pink chrome and the french with gold line"></textarea></label>
-        <div class="row"><button class="pri" id="send">Send photos</button><span class="mute small" id="sendSt"></span></div>
+        <label>Note (optional)<textarea id="note" maxlength="300" placeholder="Example: the pink chrome one, in almond shape"></textarea></label>
+        <label class="row" style="color:var(--ink)"><input id="perm" type="checkbox" style="width:auto"> These photos are mine or I have permission to use them.</label>
+        <div class="row"><button class="pri" id="send">Send designs</button><span class="mute small" id="sendSt"></span></div>
       </div>
       <div class="thumbs" id="ups" style="margin-top:12px"></div>
     </section>
@@ -184,13 +176,7 @@
     $('dlQr').onclick = async () => U.download(await U.canvasBlob(U.qrCanvas(url, 1200)), store.slug + '-qr.png');
     $('dlPoster').onclick = async () => U.download(await U.poster(store.name, url), store.slug + '-poster.png');
     $('eName').value = store.name || ''; $('eOwner').value = store.owner_name || ''; $('ePhone').value = store.phone || ''; $('eAddr').value = store.address || ''; $('eBook').value = store.booking_url || '';
-    loadStats(); loadDesigns(); loadUploads();
-  }
-
-  async function loadStats() {
-    const { data } = await sb.from('store_stats').select('opens,tries,books').eq('store_id', store.id).gte('day', U.addDays(U.today(), -30));
-    const t = (data || []).reduce((a, r) => ({ o: a.o + r.opens, t: a.t + r.tries, b: a.b + r.books }), { o: 0, t: 0, b: 0 });
-    $('stO').textContent = t.o; $('stT').textContent = t.t; $('stB').textContent = t.b;
+    loadDesigns(); loadUploads();
   }
 
   let picked = new Set();
@@ -225,13 +211,14 @@
     const { data } = await sb.from('uploads').select('*').eq('store_id', store.id).order('created_at', { ascending: false }).limit(30);
     const box = $('ups'); box.innerHTML = '';
     for (const u of data || []) {
-      const st = { new: 'Received', done: 'Added', rejected: 'Not used' }[u.status];
+      const st = { new: 'Requested', done: 'Added', rejected: 'Not added' }[u.status];
       const im = el('img', { alt: '', loading: 'lazy' }); box.append(el('div', { class: 'thumb' }, im, st));
       sb.storage.from('uploads').createSignedUrl(u.path, 3600).then(({ data }) => { if (data) im.src = data.signedUrl; });
     }
   }
   $('send').onclick = async () => {
     const fs = [...$('files').files]; if (!fs.length) { toast('Choose at least one photo.'); return; }
+    if (!$('perm').checked) { toast('Please confirm you can use these photos.', true); return; }
     if (fs.length > 20) { toast('Up to 20 photos at a time.', true); return; }
     const b = $('send'); b.disabled = true; let ok = 0;
     for (const [i, f] of fs.entries()) {
@@ -245,7 +232,7 @@
       if (!error) ok++;
     }
     b.disabled = false; $('sendSt').textContent = ''; $('files').value = ''; $('note').value = '';
-    toast(ok ? `${ok} photo${ok > 1 ? 's' : ''} sent. We'll add the designs soon.` : 'Nothing was sent.', !ok);
+    toast(ok ? `${ok} design${ok > 1 ? 's' : ''} sent. We'll add ${ok > 1 ? 'them' : 'it'} soon.` : 'Nothing was sent.', !ok); $('perm').checked = false;
     loadUploads();
   };
   $('saveInfo').onclick = async () => {

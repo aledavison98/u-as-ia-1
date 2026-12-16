@@ -112,7 +112,7 @@ create policy designs_read on public.designs for select
   using (public.is_admin() or exists (select 1 from public.stores s where s.id = store_id and s.owner = auth.uid()));
 create policy designs_admin on public.designs for all using (public.is_admin()) with check (public.is_admin());
 
--- ───────── Fotos que te mandan las tiendas ─────────
+-- ───────── Solicitudes de diseños nuevos: fotos de diseños que la tienda quiere agregar ─────────
 create table if not exists public.uploads (
   id uuid primary key default gen_random_uuid(),
   store_id uuid not null references public.stores on delete cascade,
@@ -142,8 +142,7 @@ create table if not exists public.store_stats (
 );
 alter table public.store_stats enable row level security;
 drop policy if exists stats_read on public.store_stats;
-create policy stats_read on public.store_stats for select
-  using (public.is_admin() or exists (select 1 from public.stores s where s.id = store_id and s.owner = auth.uid()));
+create policy stats_read on public.store_stats for select using (public.is_admin());   -- solo tú ves los números
 
 -- Permisos de tablas (la seguridad real la ponen las reglas de arriba, fila por fila)
 grant usage on schema public to anon, authenticated;
@@ -208,6 +207,33 @@ create policy "uploads read" on storage.objects for select to authenticated
               (select id::text from public.stores where owner = auth.uid())));
 create policy "uploads admin delete" on storage.objects for delete to authenticated
   using (bucket_id = 'uploads' and public.is_admin());
+
+-- ───────── Avisos a Telegram (tienda nueva para aprobar, diseño nuevo pedido) ─────────
+-- Llama a la función "telegram" de Supabase. La dirección y la clave se guardan en Vault (ver LEEME-TIENDAS.md).
+-- Si el aviso falla, el registro de la tienda NO falla.
+create extension if not exists pg_net;
+create or replace function public.notify_telegram() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare u text; k text;
+begin
+  begin
+    select decrypted_secret into u from vault.decrypted_secrets where name = 'notify_url';
+    select decrypted_secret into k from vault.decrypted_secrets where name = 'notify_secret';
+    if u is not null and k is not null then
+      perform net.http_post(url := u,
+        headers := jsonb_build_object('Content-Type', 'application/json', 'x-webhook-secret', k),
+        body := jsonb_build_object('type', tg_table_name, 'record', to_jsonb(new)));
+    end if;
+  exception when others then
+    raise warning 'notify_telegram: %', sqlerrm;
+  end;
+  return new;
+end $$;
+revoke all on function public.notify_telegram() from public, anon, authenticated;
+drop trigger if exists stores_notify on public.stores;
+create trigger stores_notify after insert on public.stores for each row execute function public.notify_telegram();
+drop trigger if exists uploads_notify on public.uploads;
+create trigger uploads_notify after insert on public.uploads for each row execute function public.notify_telegram();
 
 -- ───────── PASO FINAL: hazte administrador ─────────
 -- 1) En Supabase → Authentication → Users → "Add user", crea tu usuario con tu correo y tu contraseña.

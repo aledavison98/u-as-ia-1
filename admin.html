@@ -45,13 +45,14 @@
         <div class="stat"><b id="kPen">0</b><span>Esperando aprobación</span></div>
         <div class="stat"><b id="kMrr">$0</b><span>Ingreso mensual (cuotas activas)</span></div>
         <div class="stat"><b id="kLate">0</b><span>Pago vencido</span></div>
-        <div class="stat"><b id="kUp">0</b><span>Fotos nuevas</span></div>
+        <div class="stat"><b id="kUp">0</b><span>Diseños pedidos</span></div>
+        <div class="stat"><b id="kOpen">0</b><span>Aperturas del probador (30 días)</span></div>
       </div>
     </section>
     <div class="tabs" role="tablist">
       <button data-t="pend" aria-selected="true">Pendientes</button>
       <button data-t="stores" aria-selected="false">Tiendas</button>
-      <button data-t="ups" aria-selected="false">Fotos recibidas</button>
+      <button data-t="ups" aria-selected="false">Diseños pedidos</button>
       <button data-t="pays" aria-selected="false">Pagos</button>
     </div>
     <section class="card" id="v-pend"><h2>Tiendas esperando aprobación</h2><div class="list" id="pendList"></div></section>
@@ -59,7 +60,7 @@
       <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Tiendas</h2><span class="sp" style="flex:1"></span><input id="q" placeholder="Buscar tienda, dueño o teléfono" style="max-width:260px"></div>
       <div class="list" id="storeList"></div>
     </section>
-    <section class="card" id="v-ups" hidden><h2>Fotos que mandaron las tiendas</h2><div class="list" id="upList"></div></section>
+    <section class="card" id="v-ups" hidden><h2>Diseños que las tiendas quieren agregar</h2><div class="list" id="upList"></div></section>
     <section class="card" id="v-pays" hidden><h2>Pagos registrados</h2><div class="list" id="payList"></div></section>
   </div>
 </main>
@@ -95,7 +96,7 @@
   const show = id => ['setup', 'auth', 'noadmin', 'app'].forEach(k => $(k).hidden = k !== id);
   if (!U.ready) { show('setup'); return; }
 
-  let stores = [], notes = {}, pays = [], ups = [], tab = 'pend'; const opened = new Set();
+  let stores = [], notes = {}, pays = [], ups = [], stats = [], tab = 'pend'; const opened = new Set();
   $('fIn').onsubmit = async e => {
     e.preventDefault();
     const { error } = await sb.auth.signInWithPassword({ email: $('inEmail').value.trim(), password: $('inPass').value });
@@ -120,19 +121,39 @@
   };
 
   async function loadAll() {
-    const [a, b, c, d] = await Promise.all([
+    const [a, b, c, d, e] = await Promise.all([
       sb.from('stores').select('*').order('created_at', { ascending: false }),
       sb.from('store_notes').select('*'),
       sb.from('payments').select('*').order('paid_on', { ascending: false }).limit(300),
-      sb.from('uploads').select('*').order('created_at', { ascending: false }).limit(200)
+      sb.from('uploads').select('*').order('created_at', { ascending: false }).limit(200),
+      sb.from('store_stats').select('*').gte('day', U.addDays(U.today(), -90))
     ]);
     if (a.error) { toast(U.err(a.error), true); return; }
-    stores = a.data; notes = Object.fromEntries((b.data || []).map(n => [n.store_id, n.notes])); pays = c.data || []; ups = d.data || [];
+    stores = a.data; notes = Object.fromEntries((b.data || []).map(n => [n.store_id, n.notes])); pays = c.data || []; ups = d.data || []; stats = e.data || [];
     const act = stores.filter(s => s.status === 'approved');
     $('kAct').textContent = act.length; $('kPen').textContent = stores.filter(s => s.status === 'pending').length;
     $('kMrr').textContent = U.money(act.reduce((t, s) => t + Number(s.monthly_fee || 0), 0)); $('kLate').textContent = stores.filter(overdue).length;
     $('kUp').textContent = ups.filter(u => u.status === 'new').length;
+    $('kOpen').textContent = sumStats(null, 30).o;
     drawPending(); drawStores(); drawUps(); drawPays();
+  }
+  // números de uso que solo ves tú (para enseñarlos a la tienda si salieron bien)
+  function sumStats(id, days) {
+    const since = U.addDays(U.today(), -days);
+    return stats.filter(x => (!id || x.store_id === id) && x.day >= since).reduce((a, x) => ({ o: a.o + x.opens, t: a.t + x.tries, b: a.b + x.books }), { o: 0, t: 0, b: 0 });
+  }
+  async function reportPng(s, days) {
+    const t = sumStats(s.id, days), W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+    const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#fff6f8'); bg.addColorStop(1, '#fbdfe8'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    g.textAlign = 'center'; g.fillStyle = '#2a1520';
+    g.font = '600 44px system-ui, sans-serif'; g.fillText(s.name, W / 2, 150);
+    g.font = '400 34px system-ui, sans-serif'; g.fillStyle = '#7a5563'; g.fillText('Nail Try-On · last ' + days + ' days', W / 2, 210);
+    [[t.o, 'clients opened the try-on'], [t.t, 'designs tried on'], [t.b, 'tapped “Book this design”']].forEach(([n, l], i) => {
+      const y = 330 + i * 300; g.fillStyle = '#fff'; g.fillRect(140, y, W - 280, 240);
+      g.fillStyle = '#d6336c'; g.font = '800 120px system-ui, sans-serif'; g.fillText(String(n), W / 2, y + 140);
+      g.fillStyle = '#2a1520'; g.font = '500 38px system-ui, sans-serif'; g.fillText(l, W / 2, y + 205);
+    });
+    return U.canvasBlob(c);
   }
   const byId = id => stores.find(s => s.id === id) || { name: '¿?' };
   const contact = s => el('dl', { class: 'kv' },
@@ -172,7 +193,7 @@
       const body = el('div', { class: 'list', hidden: !opened.has(s.id) });
       if (opened.has(s.id)) fillStore(s, body);
       const head = el('div', { class: 'hd' }, el('b', {}, s.name), statusChip(s),
-        el('span', { class: 'mute small' }, U.money(s.monthly_fee) + '/mes · pagado hasta ', el('span', { class: overdue(s) ? 'over' : '' }, U.fmtDate(s.paid_until))),
+        el('span', { class: 'mute small' }, U.money(s.monthly_fee) + '/mes · pagado hasta ', el('span', { class: overdue(s) ? 'over' : '' }, U.fmtDate(s.paid_until)), ' · ' + sumStats(s.id, 30).o + ' aperturas en 30 días'),
         el('span', { style: 'flex:1' }), el('button', { onclick: e => { body.hidden = !body.hidden; body.hidden ? opened.delete(s.id) : opened.add(s.id); e.target.textContent = body.hidden ? 'Abrir' : 'Cerrar'; if (!body.hidden && !body.childElementCount) fillStore(s, body); } }, opened.has(s.id) ? 'Cerrar' : 'Abrir'));
       box.append(el('div', { class: 'item' }, head, body));
     });
@@ -196,6 +217,11 @@
         el('div', { class: 'row' }, el('a', { class: 'btn', href: url, target: '_blank', rel: 'noopener' }, 'Abrir probador'),
           el('button', { onclick: async () => U.download(await U.poster(s.name, url), s.slug + '-poster.png') }, 'Póster'),
           el('button', { onclick: async () => U.download(await U.canvasBlob(U.qrCanvas(url, 1200)), s.slug + '-qr.png') }, 'QR')))),
+      el('h2', {}, 'Uso (solo lo ves tú)'),
+      (() => { const a = sumStats(s.id, 30), b = sumStats(s.id, 90); return el('div', { class: 'stats' },
+        el('div', { class: 'stat' }, el('b', {}, a.o), el('span', {}, 'Abrieron (30 días)')), el('div', { class: 'stat' }, el('b', {}, a.t), el('span', {}, 'Probaron diseños (30 días)')),
+        el('div', { class: 'stat' }, el('b', {}, a.b), el('span', {}, 'Tocaron reservar (30 días)')), el('div', { class: 'stat' }, el('b', {}, b.o), el('span', {}, 'Abrieron (90 días)'))); })(),
+      el('div', { class: 'row' }, el('button', { onclick: async () => U.download(await reportPng(s, 30), s.slug + '-reporte-30-dias.png') }, 'Imagen del reporte para enseñar (30 días)')),
       el('h2', {}, 'Cuenta'),
       el('div', { class: 'grid2' }, el('label', {}, 'Estado', st), el('label', {}, 'Cuota mensual ($)', fee), el('label', {}, 'Pagado hasta', until)),
       el('label', {}, 'Notas privadas', nt),
@@ -251,7 +277,7 @@
       box.append(el('div', { class: 'item' }, el('div', { class: 'row', style: 'align-items:flex-start' }, img,
         el('div', { class: 'list', style: 'flex:1;min-width:180px' }, el('div', { class: 'hd' }, el('b', {}, s.name), el('span', { class: 'chip ' + (u.status === 'new' ? 'warn' : u.status === 'done' ? 'ok' : 'bad') }, { new: 'Nueva', done: 'Hecha', rejected: 'Descartada' }[u.status])),
           el('span', { class: 'small mute' }, U.fmtDate(u.created_at)), u.note ? el('p', {}, '“' + u.note + '”') : null,
-          el('div', { class: 'row' }, el('button', { class: 'pri', onclick: () => openCrop(s, u) }, 'Recortar diseños'),
+          el('div', { class: 'row' }, el('button', { class: 'pri', onclick: () => openCrop(s, u) }, 'Recortar diseño'),
             el('button', { onclick: () => set('done') }, 'Marcar hecha'), el('button', { onclick: () => set('rejected') }, 'Descartar'))))));
     });
   }
