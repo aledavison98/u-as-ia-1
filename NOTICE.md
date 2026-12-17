@@ -11,3 +11,5 @@
 - ONNX Runtime Web (Microsoft), licencia MIT.
 - qrcode-generator (Kazuhiko Arase), licencia MIT (incluida dentro de `index.html`).
 - nail_seg_v2.onnx: afinado a partir del modelo MIT original con medidas/recortes de videos propios (sin guardar imágenes en este repositorio).
+- nail_seg_v3.onnx / nail_seg_v3b.onnx: afinado con recortes de videos propios con uñas de color (v3b es el mismo modelo, preparado para leer varias uñas a la vez).
+- nail_seg_v4.onnx: afinado además con "Small dataset for nails segmentation" de vpapenko (https://github.com/vpapenko/nails-segmentation-dataset), licencia CC0 1.0 (dominio público), y con aumentos de tono de piel para manos de todos los tonos.
