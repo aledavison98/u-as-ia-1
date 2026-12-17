@@ -170,6 +170,9 @@ label.ghost{display:grid;place-items:center;cursor:pointer;font-size:14px}
 
 /* ───────── Configuración (se cambia con el link: ?salon=Nombre&book=https://...&wa=17135551234&brand=ff4f8b) ───────── */
 const Q = new URLSearchParams(location.search);
+// modo desarrollador: se activa una vez con ?dev y se queda en este teléfono (?dev=0 lo apaga)
+try { if (Q.get('dev') === '0') localStorage.removeItem('dev'); else if (Q.has('dev')) localStorage.setItem('dev', '1'); else if (localStorage.getItem('dev') === '1') Q.set('dev', '1'); } catch (e) {}
+if (Q.get('dev') === '0') Q.delete('dev');
 const CFG = {
   salon: (Q.get('salon') || '').slice(0, 40),
   book: Q.get('book') || '',
@@ -706,7 +709,7 @@ function fingerFrame(tr, F, e) {
   { const pip = P[F.dip - 1], L2 = dist(tip, pip);   // eje: punta-falange mezclado con punta-articulación media cuando el dedo está recto (menos temblor)
     if (L2 > 1) { const ex = (tip.x - pip.x) / L2, ey = (tip.y - pip.y) / L2, st = clamp((dx * ex + dy * ey - .9) / .1, 0, 1);
       const mx = dx + .9 * st * ex, my = dy + .9 * st * ey, ml = Math.hypot(mx, my) || 1; dx = mx / ml; dy = my / ml; } }
-  const w = F.wk * S, Lb = Math.min(.62 * L, 1.3 * w);
+  const w = F.wk * S, Lb = Math.min(.55 * L, 1.25 * w);
   const th = Math.atan2(dy, dx);
   let cx, cy, cth = th;
   if (e && e.n >= 2) {          // ya conocemos la uña: se centra el recorte en ella y se gira con su inclinación
@@ -1003,7 +1006,7 @@ function renderHands(t, now) {
         ang = g.th + clamp(e.d, -dmax, dmax);
         Lnat = clamp((fi === 0 ? 1.12 : 1.08) * e.L * g.S * clamp(g.fs / e.fs, .6, 1.15), (fi === 0 ? 1.0 : 1.15) * w, (fi === 4 ? 2.0 : 2.3) * w);   // 1.08: el modelo no incluye del todo el borde libre
       } else {
-        ox = g.dip.x + g.dx * .30 * g.L; oy = g.dip.y + g.dy * .30 * g.L; ang = g.th; w = F.wk * g.S; Lnat = g.Lb;
+        ox = g.dip.x + g.dx * .50 * g.L; oy = g.dip.y + g.dy * .50 * g.L; ang = g.th; w = F.wk * g.S; Lnat = g.Lb;   // medido en videos: la cutícula queda a 0.52–0.59 del tramo articulación→punta
       }
       const MGx = (USE_MASK && refined && e.mg && e.mkN >= 2) ? e.mg : null;
       if (MGx) {     // la uña real manda: base, dirección, ancho y largo salen de su máscara
@@ -1049,7 +1052,8 @@ function renderHands(t, now) {
       // margen para cubrir toda la uña real (costados y cutícula) y que no asome el borde
       const padW = refined ? 1.07 : 1, back = refined ? .05 * w : 0;
       e.rr = { tx: g.tip.x, ty: g.tip.y, th: g.th, S: g.S, ox, oy, ang, w, Lb: Lnat + back, pres: e.pres == null ? 1 : e.pres, vis: g.vis, fs: g.fs, back, refined, amb: e.amb ? { r: e.amb.r, g: e.amb.g, b: e.amb.b, lum: e.amb.lum } : null };
-      e.dr = [+ox.toFixed(1), +oy.toFixed(1), +ang.toFixed(3), +w.toFixed(1), +(Lnat + back + ext).toFixed(1), +(e.pres == null ? 1 : e.pres).toFixed(2)];
+      e.dr = [+ox.toFixed(1), +oy.toFixed(1), +ang.toFixed(3), +w.toFixed(1), +(Lnat + back + ext).toFixed(1), +(e.pres == null ? 1 : e.pres).toFixed(2), refined ? 1 : 0, MGx ? 1 : 0];
+      e.useMask = !!MGx;
       const pr = e.pres == null ? 1 : e.pres, pk = clamp((pr - .2) / .4, 0, 1);
       const wk = WIDTHS[state.wid].k * (fi === 4 ? .97 : 1);
       const ambX = e.amb ? Object.assign(e.amb, { gs: clamp(-gy.nx * Math.sin(ang) + gy.ny * Math.cos(ang), -1, 1), tl: clamp(1 - gy.nz, 0, 1) }) : null;
@@ -1059,14 +1063,14 @@ function renderHands(t, now) {
         ctx.globalAlpha = (FORCE_BACK() || isBack(tr)) ? tr.alpha : tr.alpha * g.vis * pk;
         ctx.drawImage(PM.nc, -PM.X0, -PM.Y0); ctx.restore();
         if (window.__mctx) { const mm = window.__mctx; mm.save(); mm.translate(PM.Ox, PM.Oy); mm.rotate(ang); mm.globalAlpha = 1; mm.drawImage(PM.mc, -PM.X0, -PM.Y0); mm.restore();
-          (window.__fing = window.__fing || {})[fi] = { x: g.tip.x, y: g.tip.y, vis: g.vis * tr.alpha, refined, ox, oy, ang, w, L: Lnat + back + ext, th: g.th, ed: e.d, ea: e.a, eb: e.b, pres: e.pres, n: e.n, mask: 1, hr: Math.atan2(tr.p[9].y - tr.p[0].y, tr.p[9].x - tr.p[0].x) }; }
+          (window.__fing = window.__fing || {})[fi] = { x: g.tip.x, y: g.tip.y, vis: g.vis * tr.alpha, refined, ox, oy, ang, w, L: Lnat + back + ext, th: g.th, ed: e.d, ea: e.a, eb: e.b, pres: e.pres, n: e.n, mask: 1, dip: [g.dip.x, g.dip.y], L0: g.L, hr: Math.atan2(tr.p[9].y - tr.p[0].y, tr.p[9].x - tr.p[0].x) }; }
         return;
       }
       ctx.save();
       ctx.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); ctx.rotate(ang);
       ctx.globalAlpha = (FORCE_BACK() || isBack(tr)) ? tr.alpha : tr.alpha * g.vis * pk;   // dorso de la mano: la uña siempre se ve sólida, nunca transparente
       drawNail(ctx, state.design, state.shape, w * padW * WIDTHS[state.wid].k * (fi === 4 ? .97 : 1), (Lnat + back + ext) * (fi === 4 ? .97 : 1), fi + 1, t / 1000, 1, e.amb ? Object.assign(e.amb, { gs: clamp(-gy.nx * Math.sin(ang) + gy.ny * Math.cos(ang), -1, 1), tl: clamp(1 - gy.nz, 0, 1) }) : null);
-      if (window.__mctx) { const m = window.__mctx; m.save(); m.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); m.rotate(ang); nailPath(m, w * padW, Lnat + back + ext, state.shape); m.fillStyle = '#fff'; m.globalAlpha = 1; m.fill(); m.restore(); (window.__fing = window.__fing || {})[fi] = { x: g.tip.x, y: g.tip.y, vis: g.vis * tr.alpha, refined, ox, oy, ang, w, L: Lnat + back + ext, th: g.th, ed: e.d, ea: e.a, eb: e.b, pres: e.pres, n: e.n, mask: 0, hr: Math.atan2(tr.p[9].y - tr.p[0].y, tr.p[9].x - tr.p[0].x) }; }
+      if (window.__mctx) { const m = window.__mctx; m.save(); m.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); m.rotate(ang); nailPath(m, w * padW, Lnat + back + ext, state.shape); m.fillStyle = '#fff'; m.globalAlpha = 1; m.fill(); m.restore(); (window.__fing = window.__fing || {})[fi] = { x: g.tip.x, y: g.tip.y, vis: g.vis * tr.alpha, refined, ox, oy, ang, w, L: Lnat + back + ext, th: g.th, ed: e.d, ea: e.a, eb: e.b, pres: e.pres, n: e.n, mask: 0, dip: [g.dip.x, g.dip.y], L0: g.L, hr: Math.atan2(tr.p[9].y - tr.p[0].y, tr.p[9].x - tr.p[0].x) }; }
       ctx.restore();
     });
   }
@@ -1137,7 +1141,9 @@ function perfTick(now) {      // cuadros por segundo y cuántas lecturas del mod
   const el = now - PERF.t; if (el < 1) return;
   const nails = Math.max(1, tracks.reduce((a, tr) => a + (now - tr.seen < .3 ? 5 : 0), 0));
   PERF.fps = PERF.f / el; PERF.rate = ((SEG.upd || 0) - PERF.u) / el / nails; PERF.t = now; PERF.f = 0; PERF.u = SEG.upd || 0;
-  if (Q.has('dev')) { const pe = $('perf'); pe.hidden = false; pe.textContent = `${PERF.fps.toFixed(0)} fps · model ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} nails\n${PERF.rate.toFixed(1)} reads/s per nail${SEG.batch ? ' · batch' : ''}`; }
+  if (Q.has('dev')) { const pe = $('perf'); pe.hidden = false; const vis = tracks.filter(tr => now - tr.seen < Math.max(.3, 3 / Math.max(1, PERF.fps))).flatMap(tr => tr.nails || []), nr = vis.filter(e => e && e.n >= 2).length, nm = vis.filter(e => e && e.useMask).length;
+    PERF.ref = nr; PERF.msk = nm; PERF.tot = vis.length;
+    pe.textContent = `${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
 }
 function frame(ts) {
   requestAnimationFrame(frame);
@@ -1291,10 +1297,11 @@ function startRec() {
   rec = new MediaRecorder(s, recType ? { mimeType: recType, videoBitsPerSecond: 4e6 } : { videoBitsPerSecond: 4e6 });
   rec.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
   rec.onstop = () => {
-    clearInterval(recTimer); $('btnRecN').classList.remove('on'); rec = null;
+    clearInterval(recTimer); $('btnRecN').classList.remove('on'); rec = null; window.__recOn = false; window.__recLog = window.__LOG || [];
     recBlob = new Blob(recChunks, { type: (rec && rec.mimeType) || recType || 'video/webm' });
     showReview();
   };
+  window.__LOG = []; window.__logT = 0; window.__recOn = true;
   rec.start(250); recStart = performance.now(); $('btnRecN').classList.add('on'); toast('Recording 15 seconds… tap again to stop');
   recTimer = setInterval(() => { if (performance.now() - recStart >= 15000) stopRec(); }, 200);
 }
@@ -1489,10 +1496,16 @@ function bind() {
       if (!r.ok) throw new Error(r.status + ' ' + ((await r.json().catch(() => ({}))).message || ''));
     };
     try {
-      await put(`avances/${stamp}.${ext}`, await b64(recBlob), 'Video de avance ' + stamp);
-      const info = { ua: navigator.userAgent, W, H, fps: +PERF.fps.toFixed(1), modelMs: +(SEG.ms || 0).toFixed(1), batch: !!SEG.batch, nailsPerRun: +(SEG.bn || 1).toFixed(1), readsPerNailPerSec: +PERF.rate.toFixed(2), model: CFG.model, design: state.design.id, shape: state.shape };
-      await put(`avances/${stamp}.json`, btoa(JSON.stringify(info, null, 1)), 'Rendimiento ' + stamp);
-      st.textContent = 'Sent: avances/' + stamp + '.' + ext; toast('Video sent to GitHub');
+      st.textContent = 'Uploading video…';
+      await put(`avances/${stamp}/video.${ext}`, await b64(recBlob), 'Video de avance ' + stamp);
+      st.textContent = 'Uploading telemetry…';
+      const info = { version: 2, date: stamp, ua: navigator.userAgent, W, H, camera: facing, model: CFG.model, design: state.design.id, shape: state.shape, length: state.len, width: state.wid,
+        perf: { fps: +PERF.fps.toFixed(1), modelMs: +(SEG.ms || 0).toFixed(1), batch: !!SEG.batch, nailsPerRun: +(SEG.bn || 1).toFixed(1), readsPerNailPerSec: +PERF.rate.toFixed(2), aiSees: PERF.ref, onMask: PERF.msk, nails: PERF.tot },
+        ai: { ready: !!SEG.ready, error: SEG.err || null },
+        note: 'nails: [x, y, angle, width, length, presence, ai_refined, painted_on_mask]; landmarks normalized 0..1; no images',
+        frames: window.__recLog || [] };
+      await put(`avances/${stamp}/telemetria.json`, btoa(unescape(encodeURIComponent(JSON.stringify(info)))), 'Telemetría ' + stamp);
+      st.textContent = 'Sent: avances/' + stamp + '/'; toast('Video and telemetry sent to GitHub');
     } catch (e) {
       st.textContent = 'Could not send: ' + e.message;
       if (/^401|^403|^404/.test(e.message)) { try { localStorage.removeItem('gh.tok'); } catch (err) {} }
@@ -1653,8 +1666,14 @@ if (CFG.eval && CFG.clip) {
   })();
   window.__eval = async (t, nseg) => {
     await new Promise(r => { cam.onseeked = r; cam.currentTime = t; });
-    fctx.drawImage(cam, 0, 0, W, H); ctx.drawImage(fc, 0, 0);
-    const res = landmarker.detectForVideo(cam, evTs += 33);
+    fctx.drawImage(cam, 0, 0, W, H);
+    if (Q.has('dark')) {      // prueba: piel oscura simulada (la uña pintada no se toca, así la verdad del color sigue igual)
+      const id = fctx.getImageData(0, 0, W, H), d = id.data, k = +(Q.get('dark') || .45);
+      for (let o = 0; o < d.length; o += 4) { const r = d[o], gg = d[o + 1], b = d[o + 2]; if ((r > 90 && gg < .5 * r && b < .55 * r) || (b > r + 35 && b >= gg - 5 && b > 110)) continue; d[o] = r * k; d[o + 1] = gg * k * .88; d[o + 2] = b * k * .8; }
+      fctx.putImageData(id, 0, 0);
+    }
+    ctx.drawImage(fc, 0, 0);
+    const res = landmarker.detectForVideo(Q.has('dark') ? fc : cam, evTs += 33);
     const hs = res.handednesses || res.handedness || [];
     const dets = (res.landmarks || []).map((lm, i) => ({ lm, label: (hs[i] && hs[i][0] && hs[i][0].categoryName) || 'Right' }));
     updateTracks(dets, t);
