@@ -32,7 +32,7 @@ button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
   background:linear-gradient(#000a,#0000);z-index:5}
 #salon{flex:1;min-width:0;font-weight:650;letter-spacing:.01em;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #status{order:3;flex-basis:100%;min-width:0;font-size:13px;color:#e4dde8;display:flex;align-items:center;gap:8px;text-shadow:0 1px 6px #000a}
-#btnLog.on,#btnRecV.on{background:#ff3355;color:#fff}
+#btnLog.on,#btnRecV.on,#btnRecN.on{background:#ff3355;color:#fff}
 #status i{width:8px;height:8px;border-radius:50%;background:var(--warn);flex:none}
 #status.ok i{background:var(--ok)}
 #status span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -104,6 +104,7 @@ label.ghost{display:grid;place-items:center;cursor:pointer;font-size:14px}
   <div id="status"><i></i><span id="stxt">Ready when you are</span></div>
   <button class="tbtn" id="btnLive" hidden title="Back to live camera" aria-label="Back to live camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg></button>
   <button class="tbtn" id="btnCal" title="Reset hand detection" aria-label="Reset hand detection"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
+  <button class="tbtn" id="btnRecN" title="Record 15 s with the nails (to share)" aria-label="Record a 15-second video with the nails"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg></button>
   <button class="tbtn" id="btnRecV" title="Record clean video + motion data (for training)" aria-label="Record clean video and motion data"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/></svg></button>
   <button class="tbtn" id="btnLog" title="Record motion numbers only (no video)" aria-label="Record motion numbers only"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6"/></svg></button>
   <button class="tbtn" id="btnFlip" title="Flip camera" aria-label="Flip camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><path d="M9.5 13.5a2.5 2.5 0 0 1 5 0"/><path d="M14.5 13.5 13 12M14.5 13.5 16 12"/></svg></button>
@@ -3119,7 +3120,7 @@ function cropInto(cx, cy, th, Sz) {
    se mezcla con las anteriores (suaviza el temblor entre cuadros). Se pinta el diseño SOBRE esta máscara, como ModiFace. */
 const MG = { U: 84, V: 40, u0: -2.4, u1: 1.65, v0: -1.05, v1: 1.05 };
 const USE_MASK = !Q.has('nomask');
-function fuseMask(e, g, prob, Sz, F) {
+function fuseMask(e, g, prob, Sz, F, now) {
   const wg = F.wk * g.S, a = -(g.cth + Math.PI / 2), ca = Math.cos(a), sa = Math.sin(a), k = 128 / Sz;
   const d = [Math.cos(g.th), Math.sin(g.th)], n = [-d[1], d[0]];
   const N = MG.U * MG.V, mk = e.mk || (e.mk = new Float32Array(N)), first = !e.mkN;
@@ -3156,7 +3157,9 @@ function fuseMask(e, g, prob, Sz, F) {
   for (let c = 0; c < N; c++) { const t = clamp((bl[c] - .32) / .26, 0, 1), aa = t * t * (3 - 2 * t); tot += aa; const o = c * 4; id.data[o] = id.data[o + 1] = id.data[o + 2] = 255; id.data[o + 3] = Math.round(aa * 255); }
   mx.putImageData(id, 0, 0); e.mkTot = tot;
   const A = e.mkA || (e.mkA = new Uint8Array(N)); for (let c = 0; c < N; c++) A[c] = id.data[c * 4 + 3];
-  e.mg = maskGeom(A);
+  const mg = maskGeom(A);      // la geometría también se suaviza entre lecturas (y no se pierde si una lectura sale mala)
+  if (mg) { const k0 = e.mg ? 1 - Math.exp(-clamp(now - (e.mgT || now), 0, 1) / .12) : 1; e.mgT = now; if (!e.mg) e.mg = mg; else for (const k in mg) e.mg[k] += Math.max(.35, k0) * (mg[k] - e.mg[k]); }
+  e.pmOn = e.pmOn ? tot > 20 : tot > 40;      // histéresis: no salta entre pintar sobre la máscara y la forma calculada
 }
 // geometría de la uña sacada de su propia máscara (como el artículo): centro, dirección, ancho y largo, en el marco del dedo
 function maskGeom(A) {
@@ -3200,7 +3203,7 @@ async function segRun(tr, fi, g, now, im, Sz) {
   tr.nails = tr.nails || FINGERS.map(newEst);
   const e = tr.nails[fi], S = g.S, t = now;
   if (e.n >= 4 && (Math.abs(w / S - e.w) / e.w > .25 || Math.abs(Ln / S - e.L) / e.L > .3)) return;      // se sale de lo que ya sabemos de esta uña
-  if (USE_MASK) fuseMask(e, g, r.km, Sz, F);      // solo lecturas que pasaron los filtros de arriba, y solo la mancha de esta uña
+  if (USE_MASK) fuseMask(e, g, r.km, Sz, F, now);      // solo lecturas que pasaron los filtros de arriba, y solo la mancha de esta uña
   // punto de la cutícula en el lienzo y su posición respecto a la punta del dedo (a lo largo y a lo ancho del dedo)
   const nx = -g.dy, ny = g.dx, cdx = Math.cos(g.cth), cdy = Math.sin(g.cth), cnx = -cdy, cny = cdx;
   const Ox = g.cx + cnx * r.oa * k + cdx * r.ob * k, Oy = g.cy + cny * r.oa * k + cdy * r.ob * k;
@@ -3275,12 +3278,24 @@ function renderHands(t, now) {
         ox = g.tip.x + (bu * g.dx + bv * nx) * wg; oy = g.tip.y + (bu * g.dy + bv * ny) * wg;
         ang = g.th + MGx.dth; w = MGx.wd * wg; Lnat = Math.max((MGx.s1 - MGx.s0) * wg, .9 * w, .92 * Lnat);   // el largo por color (uñas pintadas largas) no se pierde
       }
-      // filtro final: la posición sigue rápido a la mano, el tamaño casi no cambia
-      const OP = [3.5, .12, 1.6, 1.5];
-      const o = e.o || (e.o = { x: new OneEuro(OP[0], OP[1]), y: new OneEuro(OP[0], OP[1]), a: new OneEuro(OP[2], OP[3]), w: new OneEuro(.35, .01), L: new OneEuro(.35, .01), la: null });
-      let an = ang;
-      if (o.la != null) { while (an - o.la > Math.PI) an -= 2 * Math.PI; while (an - o.la < -Math.PI) an += 2 * Math.PI; }
-      ox = o.x.f(ox, now); oy = o.y.f(oy, now); an = o.a.f(an, now); o.la = an; ang = an; w = o.w.f(w, now); Lnat = o.L.f(Lnat, now);
+      /* Estabilidad: el movimiento rápido (girar o mover la mano) viene directo de los puntos de la mano; lo que describe
+         a la uña respecto a su dedo (dónde está la cutícula, hacia dónde apunta, ancho, largo) casi no cambia y se suaviza
+         en el tiempo. Así las uñas no brincan ni cambian de dirección cada una por su lado. */
+      {
+        const S = g.S, nx = -g.dy, ny = g.dx, vx = ox - g.tip.x, vy = oy - g.tip.y, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+        const hr = Math.atan2(tr.p[9].y - tr.p[0].y, tr.p[9].x - tr.p[0].x);
+        const T = { bu: (vx * g.dx + vy * g.dy) / S, bv: (vx * nx + vy * ny) / S, rd: clamp(wrap(ang - g.th), -.35, .35), rw: w / S, rL: Lnat / S, fr: wrap(g.th - hr) };
+        const sm = e.sm, dt = sm ? clamp(now - e.smT, 0, .5) : 0; e.smT = now;
+        if (!sm || dt > .45) e.sm = Object.assign({}, T);
+        else {
+          const kS = 1 - Math.exp(-dt / .16), kF = 1 - Math.exp(-dt / .07);
+          for (const k of ['bu', 'bv', 'rd', 'rw', 'rL']) sm[k] += kS * (T[k] - sm[k]);
+          sm.fr += kF * wrap(T.fr - sm.fr);
+        }
+        const q = e.sm, th = hr + q.fr, dx = Math.cos(th), dy = Math.sin(th);
+        ox = g.tip.x + (q.bu * dx - q.bv * dy) * S; oy = g.tip.y + (q.bu * dy + q.bv * dx) * S;
+        ang = th + q.rd; w = q.rw * S; Lnat = q.rL * S;
+      }
       const ext = LENGTHS[state.len].ext * w * clamp(g.fs, .3, 1);
       // color y luz reales de la piel justo detrás de la cutícula (se lee pocas veces por segundo)
       if (!e.amb || now - (e.ambT || 0) > .25) {
@@ -3303,20 +3318,20 @@ function renderHands(t, now) {
       const pr = e.pres == null ? 1 : e.pres, pk = clamp((pr - .2) / .4, 0, 1);
       const wk = WIDTHS[state.wid].k * (fi === 4 ? .97 : 1);
       const ambX = e.amb ? Object.assign(e.amb, { gs: clamp(-gy.nx * Math.sin(ang) + gy.ny * Math.cos(ang), -1, 1), tl: clamp(1 - gy.nz, 0, 1) }) : null;
-      const PM = (USE_MASK && refined && e.mkC && e.mkN >= 2 && e.mkTot > 40) ? paintOnMask(e, g, F, fi, ox, oy, ang, w, Lnat, back, ext * (fi === 4 ? .97 : 1), wk, t / 1000, ambX) : null;
+      const PM = (USE_MASK && refined && e.mkC && e.mkN >= 2 && e.pmOn) ? paintOnMask(e, g, F, fi, ox, oy, ang, w, Lnat, back, ext * (fi === 4 ? .97 : 1), wk, t / 1000, ambX) : null;
       if (PM) {
         ctx.save(); ctx.translate(PM.Ox, PM.Oy); ctx.rotate(ang);
         ctx.globalAlpha = (FORCE_BACK() || isBack(tr)) ? tr.alpha : tr.alpha * g.vis * pk;
         ctx.drawImage(PM.nc, -PM.X0, -PM.Y0); ctx.restore();
         if (window.__mctx) { const mm = window.__mctx; mm.save(); mm.translate(PM.Ox, PM.Oy); mm.rotate(ang); mm.globalAlpha = 1; mm.drawImage(PM.mc, -PM.X0, -PM.Y0); mm.restore();
-          (window.__fing = window.__fing || {})[fi] = { x: g.tip.x, y: g.tip.y, vis: g.vis * tr.alpha, refined, ox, oy, ang, w, L: Lnat + back + ext, th: g.th, ed: e.d, ea: e.a, eb: e.b, pres: e.pres, n: e.n, mask: 1 }; }
+          (window.__fing = window.__fing || {})[fi] = { x: g.tip.x, y: g.tip.y, vis: g.vis * tr.alpha, refined, ox, oy, ang, w, L: Lnat + back + ext, th: g.th, ed: e.d, ea: e.a, eb: e.b, pres: e.pres, n: e.n, mask: 1, hr: Math.atan2(tr.p[9].y - tr.p[0].y, tr.p[9].x - tr.p[0].x) }; }
         return;
       }
       ctx.save();
       ctx.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); ctx.rotate(ang);
       ctx.globalAlpha = (FORCE_BACK() || isBack(tr)) ? tr.alpha : tr.alpha * g.vis * pk;   // dorso de la mano: la uña siempre se ve sólida, nunca transparente
       drawNail(ctx, state.design, state.shape, w * padW * WIDTHS[state.wid].k * (fi === 4 ? .97 : 1), (Lnat + back + ext) * (fi === 4 ? .97 : 1), fi + 1, t / 1000, 1, e.amb ? Object.assign(e.amb, { gs: clamp(-gy.nx * Math.sin(ang) + gy.ny * Math.cos(ang), -1, 1), tl: clamp(1 - gy.nz, 0, 1) }) : null);
-      if (window.__mctx) { const m = window.__mctx; m.save(); m.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); m.rotate(ang); nailPath(m, w * padW, Lnat + back + ext, state.shape); m.fillStyle = '#fff'; m.globalAlpha = 1; m.fill(); m.restore(); (window.__fing = window.__fing || {})[fi] = { x: g.tip.x, y: g.tip.y, vis: g.vis * tr.alpha, refined, ox, oy, ang, w, L: Lnat + back + ext, th: g.th, ed: e.d, ea: e.a, eb: e.b, pres: e.pres, n: e.n }; }
+      if (window.__mctx) { const m = window.__mctx; m.save(); m.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); m.rotate(ang); nailPath(m, w * padW, Lnat + back + ext, state.shape); m.fillStyle = '#fff'; m.globalAlpha = 1; m.fill(); m.restore(); (window.__fing = window.__fing || {})[fi] = { x: g.tip.x, y: g.tip.y, vis: g.vis * tr.alpha, refined, ox, oy, ang, w, L: Lnat + back + ext, th: g.th, ed: e.d, ea: e.a, eb: e.b, pres: e.pres, n: e.n, mask: 0, hr: Math.atan2(tr.p[9].y - tr.p[0].y, tr.p[9].x - tr.p[0].x) }; }
       ctx.restore();
     });
   }
@@ -3533,23 +3548,20 @@ function startRec() {
   rec = new MediaRecorder(s, recType ? { mimeType: recType, videoBitsPerSecond: 4e6 } : { videoBitsPerSecond: 4e6 });
   rec.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
   rec.onstop = () => {
-    clearInterval(recTimer); $('rec').classList.remove('on'); $('rec').querySelector('circle').style.strokeDashoffset = 213.6;
+    clearInterval(recTimer); $('btnRecN').classList.remove('on'); rec = null;
     recBlob = new Blob(recChunks, { type: (rec && rec.mimeType) || recType || 'video/webm' });
     showReview();
   };
-  rec.start(250); recStart = performance.now(); $('rec').classList.add('on');
-  recTimer = setInterval(() => {
-    const p = clamp((performance.now() - recStart) / 15000, 0, 1);
-    $('rec').querySelector('circle').style.strokeDashoffset = 213.6 * (1 - p);
-    if (p >= 1) stopRec();
-  }, 100);
+  rec.start(250); recStart = performance.now(); $('btnRecN').classList.add('on'); toast('Recording 15 seconds… tap again to stop');
+  recTimer = setInterval(() => { if (performance.now() - recStart >= 15000) stopRec(); }, 200);
 }
 function stopRec() { if (rec && rec.state !== 'inactive') rec.stop(); }
+const recNails = () => rec;
 function showReview() {
   const v = $('rv'); if (v.src) URL.revokeObjectURL(v.src);
   v.src = URL.createObjectURL(recBlob); v.muted = true; v.play().catch(() => {});
   $('review').hidden = false;
-  const file = new File([recBlob], 'mis-unas.' + (recBlob.type.includes('mp4') ? 'mp4' : 'webm'), { type: recBlob.type });
+  const file = new File([recBlob], 'my-nails.' + (recBlob.type.includes('mp4') ? 'mp4' : 'webm'), { type: recBlob.type });
   const canShare = navigator.canShare && navigator.canShare({ files: [file] });
   $('share').textContent = canShare ? 'Share' : 'Save video';
   $('share').onclick = async () => {
@@ -3744,6 +3756,7 @@ function bind() {
       if (r.mr && r.mr.state !== 'inactive') { r.mr.onstop = saveAll; r.mr.stop(); } else saveAll();
     }
   };
+  $('btnRecN').onclick = () => { if (!running) { toast('Open the camera first'); return; } (recNails() && recNails().state === 'recording') ? stopRec() : startRec(); };
   $('btnLog').onclick = () => toggleRec(false);
   $('btnRecV').onclick = () => toggleRec(true);
   $('btnCal').onclick = () => { calib = { Left: null, Right: null }; tracks = []; toast('Show the back of your hand'); };
@@ -3871,7 +3884,10 @@ if (CFG.eval && CFG.clip) {
     const hs = res.handednesses || res.handedness || [];
     const dets = (res.landmarks || []).map((lm, i) => ({ lm, label: (hs[i] && hs[i][0] && hs[i][0].categoryName) || 'Right' }));
     updateTracks(dets, t);
-    for (let rep = 0; rep < (nseg || 1); rep++) {
+    if (nseg === -1) {          // como en el teléfono: una sola uña por cuadro, por turnos
+      const jobs = []; for (const tr of tracks) { tr.nails = tr.nails || FINGERS.map(newEst); for (let fi = 0; fi < 5; fi++) { const g = fingerFrame(tr, FINGERS[fi], tr.nails[fi]); if (g && g.vis > .2) jobs.push([tr, fi, g]); } }
+      if (jobs.length) { const [tr, fi, g] = jobs[(window.__rr = (window.__rr || 0) + 1) % jobs.length]; await segOne(tr, fi, g, t); }
+    } else for (let rep = 0; rep < (nseg || 1); rep++) {
       for (const tr of tracks) { tr.nails = tr.nails || FINGERS.map(newEst);
         for (let fi = 0; fi < 5; fi++) { const g = fingerFrame(tr, FINGERS[fi], tr.nails[fi]); if (g && g.vis > .6) await segOne(tr, fi, g, t + rep * .12); } }
     }
