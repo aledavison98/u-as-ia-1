@@ -1,1 +1,152 @@
-{"designs":[]}
+{
+ "designs": [
+  {
+   "id": "red-hearts",
+   "name": "Red Hearts",
+   "file": "red-hearts.jpg",
+   "group": "art",
+   "base": "#c8a59a"
+  },
+  {
+   "id": "wine-french",
+   "name": "Wine French",
+   "file": "wine-french.jpg",
+   "group": "art",
+   "base": "#ccaa9e"
+  },
+  {
+   "id": "blue-chrome-cat-eye",
+   "name": "Blue Chrome Cat Eye",
+   "file": "blue-chrome-cat-eye.jpg",
+   "group": "art",
+   "base": "#151a26"
+  },
+  {
+   "id": "wine-gold-swirl",
+   "name": "Wine Gold Swirl",
+   "file": "wine-gold-swirl.jpg",
+   "group": "art",
+   "base": "#be8d94"
+  },
+  {
+   "id": "midnight-star",
+   "name": "Midnight Star",
+   "file": "midnight-star.jpg",
+   "group": "art",
+   "base": "#10183e"
+  },
+  {
+   "id": "ruby-gold-line",
+   "name": "Ruby Gold Line",
+   "file": "ruby-gold-line.jpg",
+   "group": "art",
+   "base": "#ca9997"
+  },
+  {
+   "id": "burgundy-bloom",
+   "name": "Burgundy Bloom",
+   "file": "burgundy-bloom.jpg",
+   "group": "art",
+   "base": "#752729"
+  },
+  {
+   "id": "ruby-chrome-star",
+   "name": "Ruby Chrome Star",
+   "file": "ruby-chrome-star.jpg",
+   "group": "art",
+   "base": "#7b1117"
+  },
+  {
+   "id": "sky-wave",
+   "name": "Sky Wave",
+   "file": "sky-wave.jpg",
+   "group": "art",
+   "base": "#9da3a2"
+  },
+  {
+   "id": "cobalt-star",
+   "name": "Cobalt Star",
+   "file": "cobalt-star.jpg",
+   "group": "art",
+   "base": "#c2abae"
+  },
+  {
+   "id": "cherry-pop",
+   "name": "Cherry Pop",
+   "file": "cherry-pop.jpg",
+   "group": "art",
+   "base": "#cf8883"
+  },
+  {
+   "id": "ocean-marble",
+   "name": "Ocean Marble",
+   "file": "ocean-marble.jpg",
+   "group": "art",
+   "base": "#5b6c8c"
+  },
+  {
+   "id": "blue-ombre",
+   "name": "Blue Ombre",
+   "file": "blue-ombre.jpg",
+   "group": "art",
+   "base": "#263f6a"
+  },
+  {
+   "id": "love-line",
+   "name": "Love Line",
+   "file": "love-line.jpg",
+   "group": "art",
+   "base": "#b6898a"
+  },
+  {
+   "id": "wine-gold-flake",
+   "name": "Wine Gold Flake",
+   "file": "wine-gold-flake.jpg",
+   "group": "art",
+   "base": "#721e2d"
+  },
+  {
+   "id": "navy-flame",
+   "name": "Navy Flame",
+   "file": "navy-flame.jpg",
+   "group": "art",
+   "base": "#ad8784"
+  },
+  {
+   "id": "starry-wine",
+   "name": "Starry Wine",
+   "file": "starry-wine.jpg",
+   "group": "art",
+   "base": "#b98184"
+  },
+  {
+   "id": "celestial-ruby",
+   "name": "Celestial Ruby",
+   "file": "celestial-ruby.jpg",
+   "group": "art",
+   "base": "#4e090b"
+  },
+  {
+   "id": "noir-swirl",
+   "name": "Noir Swirl",
+   "file": "noir-swirl.jpg",
+   "group": "art",
+   "base": "#816164"
+  },
+  {
+   "id": "wine-leopard",
+   "name": "Wine Leopard",
+   "file": "wine-leopard.jpg",
+   "group": "art",
+   "base": "#893f30"
+  },
+  {
+   "id": "wine-plaid",
+   "name": "Wine Plaid",
+   "file": "wine-plaid.jpg",
+   "group": "art",
+   "base": "#8f412f"
+  }
+ ],
+ "note": "Dise\u00f1os propios del sal\u00f3n de la mam\u00e1 de Rambo (con su permiso)."
+}
