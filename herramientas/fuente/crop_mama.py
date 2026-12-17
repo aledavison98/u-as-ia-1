@@ -27,6 +27,7 @@ N = [  # (foto, cutícula, punta, ancho, nombre)  coordenadas en la vista de 700
 out = []; prev = []
 for i, B, T, w, name in N:
     im = Image.open(fs[i]).convert('RGB'); k = im.height / 700
+    if w * k < 75: print('fuera (poca resolución):', name); continue   # uña chica en la foto: se vería borrosa
     Bx, By, Tx, Ty, w = B[0]*k, B[1]*k, T[0]*k, T[1]*k, w*k
     L = math.hypot(Tx-Bx, Ty-By); ang = math.degrees(math.atan2(By-Ty, Bx-Tx))  # dirección punta→cutícula
     # girar para que punta→cutícula apunte hacia abajo, centrado en la punta

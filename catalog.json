@@ -15,13 +15,6 @@
    "base": "#ccaa9e"
   },
   {
-   "id": "blue-chrome-cat-eye",
-   "name": "Blue Chrome Cat Eye",
-   "file": "blue-chrome-cat-eye.jpg",
-   "group": "art",
-   "base": "#151a26"
-  },
-  {
    "id": "wine-gold-swirl",
    "name": "Wine Gold Swirl",
    "file": "wine-gold-swirl.jpg",
@@ -62,13 +55,6 @@
    "file": "sky-wave.jpg",
    "group": "art",
    "base": "#9da3a2"
-  },
-  {
-   "id": "cobalt-star",
-   "name": "Cobalt Star",
-   "file": "cobalt-star.jpg",
-   "group": "art",
-   "base": "#c2abae"
   },
   {
    "id": "cherry-pop",
@@ -125,27 +111,6 @@
    "file": "celestial-ruby.jpg",
    "group": "art",
    "base": "#4e090b"
-  },
-  {
-   "id": "noir-swirl",
-   "name": "Noir Swirl",
-   "file": "noir-swirl.jpg",
-   "group": "art",
-   "base": "#816164"
-  },
-  {
-   "id": "wine-leopard",
-   "name": "Wine Leopard",
-   "file": "wine-leopard.jpg",
-   "group": "art",
-   "base": "#893f30"
-  },
-  {
-   "id": "wine-plaid",
-   "name": "Wine Plaid",
-   "file": "wine-plaid.jpg",
-   "group": "art",
-   "base": "#8f412f"
   }
  ],
  "note": "Dise\u00f1os propios del sal\u00f3n de la mam\u00e1 de Rambo (con su permiso)."

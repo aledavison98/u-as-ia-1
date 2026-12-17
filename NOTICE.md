@@ -13,3 +13,14 @@
 - nail_seg_v2.onnx: afinado a partir del modelo MIT original con medidas/recortes de videos propios (sin guardar imágenes en este repositorio).
 - nail_seg_v3.onnx / nail_seg_v3b.onnx: afinado con recortes de videos propios con uñas de color (v3b es el mismo modelo, preparado para leer varias uñas a la vez).
 - nail_seg_v4.onnx: afinado además con "Small dataset for nails segmentation" de vpapenko (https://github.com/vpapenko/nails-segmentation-dataset), licencia CC0 1.0 (dominio público), y con aumentos de tono de piel para manos de todos los tonos.
+
+## Modelo v5 (nail_seg_v5.onnx)
+Ajuste fino de v4c con recortes de cuatro datasets públicos de Roboflow Universe, todos con licencia CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Se usaron las imágenes y sus contornos de uña, recortados y girados:
+- "Nail" — nhi-tz2cg — https://universe.roboflow.com/nhi-tz2cg/nail-bheyh
+- "Nail" — sample-4lz0a — https://universe.roboflow.com/sample-4lz0a/nail-f6nzo
+- "nail-area-segmentation" — q1noisy-bird — https://universe.roboflow.com/q1noisy-bird/nail-area-segmentation-9vxjq
+- "nail-segmentation" — q1noisy-bird — https://universe.roboflow.com/q1noisy-bird/nail-segmentation-vic7o
+
+## Diseños del catálogo (catalog/)
+Recortes de fotos de trabajos propios de la mamá de Rambo, usados con su permiso.
