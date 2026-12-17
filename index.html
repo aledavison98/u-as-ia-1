@@ -2481,7 +2481,7 @@ const CFG = {
   demo: Q.has('demo'),
   noise: +(Q.get('noise')||0), sim: Q.has('sim'), clip: Q.get('clip') || '', eval: Q.has('eval'),
   still: Q.get('still') || '', lmj: Q.get('lmj') || '', dbg: Q.has('debug'),
-  model: Q.get('model') || (() => { try { return localStorage.getItem('model'); } catch (e) { return null; } })() || 'nail_seg_v4c.onnx',
+  model: Q.get('model') || (() => { try { return localStorage.getItem('model'); } catch (e) { return null; } })() || 'nail_seg_v5.onnx',
   store: (Q.get('s') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 48)
 };
 const APP = window.APP_CONFIG || {};
@@ -3158,7 +3158,7 @@ function cropInto(cx, cy, th, Sz) {
    Como el marco sigue a los puntos de la mano, la máscara ya viene compensada por el movimiento; cada lectura nueva
    se mezcla con las anteriores (suaviza el temblor entre cuadros). Se pinta el diseño SOBRE esta máscara, como ModiFace. */
 // cutícula a dc×(articulación→punta) detrás de la punta del dedo; el borde natural termina end× más allá de la punta; w = ancho relativo
-const UNI = [{ dc: .44, end: .06, w: .97, bkW: .78, LW: 1.3 }, { dc: .47, end: .06, w: 1.03 }, { dc: .41, end: .06, w: 1.05 }, { dc: .41, end: .06, w: 1.02 }, { dc: .43, end: .05, w: 1.0 }];   // medido en fotos de uñas naturales
+const UNI = [{ dc: .44, end: .06, w: .97, bkW: .78, LW: 1.3 }, { dc: .47, end: .06, w: 1.03 }, { dc: .41, end: .06, w: 1.05 }, { dc: .41, end: .06, w: 1.02 }, { dc: .5, end: .05, w: 1.0 }];   // medido en fotos de uñas naturales
 const PAINT_MASK = Q.has('paintmask');
 const MG = { U: 84, V: 40, u0: -2.4, u1: 1.65, v0: -1.05, v1: 1.05 };
 const USE_MASK = !Q.has('nomask');
@@ -3341,7 +3341,7 @@ function renderHands(t, now) {
         let bk = fi === 0 ? U.bkW * wg0 * fsT : U.dc * L0, lat = 0, dth = 0, wv = wp, Ln = fi === 0 ? U.LW * wg0 * fsT : (U.dc + U.end) * L0;
         if (MGx) {
           const wg = F.wk * g.S, c = Math.cos(MGx.dth), sn = Math.sin(MGx.dth), bu = MGx.mu + MGx.s0 * c, bv = MGx.mv + MGx.s0 * sn;
-          bk = clamp(-bu * wg, bk - (fi === 0 ? .12 * wg : .1 * L0), bk + (fi === 0 ? .12 * wg : .1 * L0));
+          bk = clamp(-bu * wg, bk - (fi === 0 ? .12 * wg : .1 * L0), bk + (fi === 0 ? .12 * wg : .16 * L0));
           lat = clamp(bv * wg, -.45 * wp, .45 * wp);       // de lado la uña se ve corrida respecto al hueso: la máscara manda
           dth = clamp(MGx.dth, fi === 0 ? -.4 : -.25, fi === 0 ? .4 : .25);
           wv = clamp(MGx.wd * wg, (fi === 0 ? .6 : .9) * wp, 1.1 * wp);      // ancho universal por dedo; la IA solo lo mueve ±10% (pulgar de lado: puede angostarse)    // pulgar de lado: la uña también se ve de lado (más angosta)
@@ -3812,8 +3812,8 @@ function bind() {
     }, 'image/png');
   };
   if (Q.has('dev')) {
-    $('sendGh').hidden = false; const bm = $('btnModel'); bm.hidden = false; bm.textContent = /v3/.test(CFG.model) ? 'AI v3' : 'AI v4';
-    bm.onclick = () => { try { localStorage.setItem('model', /v3/.test(CFG.model) ? 'nail_seg_v4c.onnx' : 'nail_seg_v3b.onnx'); } catch (e) {} location.reload(); };
+    $('sendGh').hidden = false; const bm = $('btnModel'); bm.hidden = false; bm.textContent = /v3/.test(CFG.model) ? 'AI v3' : 'AI v5';
+    bm.onclick = () => { try { localStorage.setItem('model', /v3/.test(CFG.model) ? 'nail_seg_v5.onnx' : 'nail_seg_v3b.onnx'); } catch (e) {} location.reload(); };
   }
   $('sendGh').onclick = async () => {
     let repo = '', tok = '';

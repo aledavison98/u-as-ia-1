@@ -37,6 +37,8 @@ for i, B, T, w, name in N:
     # píxel de salida (X,Y) → entrada: punta + (X-150)*s*n + Y*s*(L/oh/s)*u
     sy = L / oh
     c = im.transform((300, oh), Image.AFFINE, (s_*nx, sy*ux, Tx - 150*s_*nx, s_*ny, sy*uy, Ty - 150*s_*ny), resample=Image.BICUBIC)
+    from PIL import ImageOps, ImageEnhance
+    c = ImageEnhance.Contrast(c).enhance(1.08); c = ImageEnhance.Color(c).enhance(1.18); c = ImageEnhance.Sharpness(c).enhance(1.3)
     slug = name.lower().replace(' ', '-'); c.save(f'/home/claude/u-as-ia-1/catalog/{slug}.jpg', quality=90)
     m = ImageStat.Stat(c.crop((60, int(oh*.4), 240, int(oh*.9)))).median
     out.append({'id': slug, 'name': name, 'file': slug + '.jpg', 'group': 'art', 'base': '#%02x%02x%02x' % tuple(m)})
