@@ -182,7 +182,7 @@ const CFG = {
   demo: Q.has('demo'),
   noise: +(Q.get('noise')||0), sim: Q.has('sim'), clip: Q.get('clip') || '', eval: Q.has('eval'),
   still: Q.get('still') || '', lmj: Q.get('lmj') || '', dbg: Q.has('debug'),
-  thumbModel: Q.get('thumb') || 'nail_seg_thumb_192.onnx',
+  thumbModel: Q.get('thumb') || 'nail_seg_thumb_v5t.onnx',
   model: Q.get('model') || (() => { try { return localStorage.getItem('model'); } catch (e) { return null; } })() || 'nail_seg_v5.onnx',
   store: (Q.get('s') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 48)
 };
