@@ -3637,7 +3637,7 @@ function perfTick(now) {      // cuadros por segundo y cuántas lecturas del mod
   PERF.fps = (PERF.vf || 0) / el; PERF.vf = 0; PERF.rate = ((SEG.upd || 0) - PERF.u) / el / nails; PERF.t = now; PERF.f = 0; PERF.u = SEG.upd || 0;
   if (Q.has('dev')) { const pe = $('perf'); pe.hidden = false; const vis = tracks.filter(tr => now - tr.seen < Math.max(.3, 3 / Math.max(1, PERF.fps))).flatMap(tr => tr.nails || []), nr = vis.filter(e => e && e.n >= 2).length, nm = vis.filter(e => e && e.useMask).length;
     PERF.ref = nr; PERF.msk = nm; PERF.tot = vis.length;
-    pe.textContent = `app v8.9 · ${SEG.ep || '?'}${SEG.gpuErr ? ' (GPU falló: ' + SEG.gpuErr + ')' : ''} · IA ${CFG.model.replace('nail_seg_', '').replace('.onnx', '')} · ${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} · cam ${CAMRES}${SEG.sessT ? ' · thumb ' + CFG.thumbModel.replace('nail_seg_', '').replace('.onnx', '') : ''}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
+    pe.textContent = `app v9.0 · ${SEG.ep || '?'}${SEG.gpuErr ? ' (GPU falló: ' + SEG.gpuErr + ')' : ''} · IA ${CFG.model.replace('nail_seg_', '').replace('.onnx', '')} · ${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} · cam ${CAMRES}${SEG.sessT ? ' · thumb ' + CFG.thumbModel.replace('nail_seg_', '').replace('.onnx', '') : ''}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
 }
 function frame(ts) {
   requestAnimationFrame(frame);
@@ -3909,7 +3909,11 @@ function smoothScan() {
       const all = k => { const a = rel.filter(Boolean).map(x => x[k]).sort((p, q) => p - q); const m = a.length ? a[a.length >> 1] : null; return rel.map(() => m); };
       const rk = k => (k === 'w' || k === 'd' || k === 'b') ? all(k) : gsm(medAll(rel.map(x => x ? x[k] : null), Math.round((k === 'L' ? 2.5 : 2) * fps)), sg(.5));
       const th = gsm(unwrapA(N.map(x => x ? x.th : null)), sg(.2)), S = gsm(N.map(x => x ? x.S : null), sg(.25));
-      return { N, th, S, u: rk('u'), v: rk('v'), d: rk('d'), w: rk('w'), L: rk('L'), b: rk('b'), tx: gsm(g('tx'), sg(.07)), ty: gsm(g('ty'), sg(.07)), pres: gsm(g('pres'), sg(.12)), vis: gsm(g('vis'), sg(.12)), fs: gsm(g('fs'), sg(.2)),
+      // plantilla de ESTA uña: todas sus lecturas de la IA del video (en el marco del dedo) promediadas → contorno firme que no salta
+      let tmpl = null; { const acc = new Float32Array(MG.U * MG.V); let k0 = 0;
+        for (const y of N) { if (!y || !y.mkA) continue; k0++; for (let k = 0; k < acc.length; k++) acc[k] += y.mkA[k]; }
+        if (k0 >= 3) { tmpl = new Float32Array(acc.length); for (let k = 0; k < acc.length; k++) tmpl[k] = acc[k] / k0; } }
+      return { N, tmpl, th, S, u: rk('u'), v: rk('v'), d: rk('d'), w: rk('w'), L: rk('L'), b: rk('b'), tx: gsm(g('tx'), sg(.07)), ty: gsm(g('ty'), sg(.07)), pres: gsm(g('pres'), sg(.12)), vis: gsm(g('vis'), sg(.12)), fs: gsm(g('fs'), sg(.2)),
         r: gsm(N.map(x => x && x.amb ? x.amb.r : null), sg(.25)), gg: gsm(N.map(x => x && x.amb ? x.amb.g : null), sg(.25)), b2: gsm(N.map(x => x && x.amb ? x.amb.b : null), sg(.25)), lum: gsm(N.map(x => x && x.amb ? x.amb.lum : null), sg(.25)) };
     });
     for (let i = 0; i < n; i++) {
@@ -3920,7 +3924,8 @@ function smoothScan() {
         // máscara promediada con los cuadros vecinos (antes y después): borde quieto
         let mkA = null; { const R0 = Math.max(1, Math.round(.15 * fps)), acc = new Float32Array(MG.U * MG.V); let wt = 0;
           for (let j = Math.max(0, i - R0); j <= Math.min(n - 1, i + R0); j++) { const y = q.N[j]; if (!y || !y.mkA) continue; const ww = 1 / (1 + Math.abs(j - i)); wt += ww; for (let k = 0; k < acc.length; k++) acc[k] += ww * y.mkA[k]; }
-          if (wt > 0) { mkA = new Uint8ClampedArray(acc.length); for (let k = 0; k < acc.length; k++) mkA[k] = acc[k] / wt; } }
+          if (wt > 0 || q.tmpl) { mkA = new Uint8ClampedArray(MG.U * MG.V); const a = q.tmpl ? (wt > 0 ? .7 : 1) : 0;      // 70% plantilla + 30% lo de ese momento (perspectiva)
+            for (let k = 0; k < mkA.length; k++) mkA[k] = a * (q.tmpl ? q.tmpl[k] : 0) + (1 - a) * (wt > 0 ? acc[k] / wt : 0); } }
         return { tx: q.tx[i], ty: q.ty[i], th, S, mkA, ox: q.tx[i] + u * c - v * sn, oy: q.ty[i] + u * sn + v * c, ang: th + q.d[i], w: q.w[i] * S, Lb: q.L[i] * S, pres: q.pres[i], vis: q.vis[i], fs: q.fs[i], back: q.b[i] * S, refined: true,
           amb: q.r[i] == null ? null : { r: q.r[i], g: q.gg[i], b: q.b2[i], lum: q.lum[i] } };
       }) });
@@ -3939,7 +3944,7 @@ async function finishScan() {
   const dur = F[F.length - 1].t - F[0].t + 1 / SCAN_FPS;
   scan.rp = { bm: new Map(), i: -1, start: performance.now() / 1000, dur, last: null, ts0: F[0].t };
   scan.phase = 'replay'; $('btnLive').hidden = false;
-  setStatus('Scan ready: try designs, shapes, lengths and widths', true);
+  setStatus('Scan ready: try designs, shapes and lengths', true);
   toast('Scan ready. Change the design and see it on your hand.');
 }
 /* Grabar y probar, segunda parte: con el video ya guardado no hay prisa. Se vuelve a ver cuadro por cuadro:
@@ -4004,7 +4009,7 @@ function replayTick(ts) {
         let ox = q.ox, oy = q.oy, an = ang, ww = w, Ln = q.Lb - q.back;
         const mg = e.mgSrc === q.mkA ? e.mg : (e.mgSrc = q.mkA, e.mg = maskGeom(q.mkA));
         if (mg) { const wg = FINGERS[fi].wk * q.S, dx = Math.cos(q.th), dy = Math.sin(q.th), c = Math.cos(mg.dth), sn = Math.sin(mg.dth), bu = mg.mu + mg.s0 * c, bv = mg.mv + mg.s0 * sn;
-          ox = q.tx + (bu * dx - bv * dy) * wg; oy = q.ty + (bu * dy + bv * dx) * wg; an = q.th + mg.dth; ww = Math.min(mg.wd, fi === 0 ? 1.05 : 1.15) * wg; Ln = Math.max((mg.s1 - mg.s0) * wg, .9 * ww); }
+          ox = q.tx + (bu * dx - bv * dy) * wg; oy = q.ty + (bu * dy + bv * dx) * wg; an = q.th + (fi === 0 ? mg.dth : 0); ww = clamp(mg.wd * wg * 1.06, .85 * w, 1.2 * w); /* un poco más ancho que lo leído: tapa bien los bordes */ Ln = Math.max((mg.s1 - mg.s0) * wg, .9 * ww); }
         const ext2 = LENGTHS[state.len].ext * ww * clamp(q.fs, .3, 1), bk = .05 * ww;
         const PM = paintOnMask(e, { tip: { x: q.tx, y: q.ty }, th: q.th, S: q.S }, FINGERS[fi], fi, ox, oy, an, ww, Ln, bk, ext2 * (fi === 4 ? .97 : 1), WIDTHS[state.wid].k * (fi === 4 ? .97 : 1), ts / 1000, ambR);
         if (PM) { ctx.save(); ctx.translate(PM.Ox, PM.Oy); ctx.rotate(an); ctx.globalAlpha = Math.min(1, a * 1.15); ctx.drawImage(PM.nc, -PM.X0, -PM.Y0); ctx.restore(); return; }
