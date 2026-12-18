@@ -2488,7 +2488,7 @@ const CFG = {
   noise: +(Q.get('noise')||0), sim: Q.has('sim'), clip: Q.get('clip') || '', eval: Q.has('eval'),
   still: Q.get('still') || '', lmj: Q.get('lmj') || '', dbg: Q.has('debug'),
   thumbModel: Q.get('thumb') || 'nail_seg_thumb_v5t.onnx',
-  model: Q.get('model') || (() => { try { return localStorage.getItem('model'); } catch (e) { return null; } })() || 'nail_seg_v5.onnx',
+  model: Q.get('model') || (() => { try { return localStorage.getItem('model'); } catch (e) { return null; } })() || 'nail_seg_v6.onnx',
   store: (Q.get('s') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 48)
 };
 const APP = window.APP_CONFIG || {};
@@ -3651,7 +3651,7 @@ function perfTick(now) {      // cuadros por segundo y cuántas lecturas del mod
   PERF.fps = (PERF.vf || 0) / el; PERF.vf = 0; PERF.rate = ((SEG.upd || 0) - PERF.u) / el / nails; PERF.t = now; PERF.f = 0; PERF.u = SEG.upd || 0;
   if (Q.has('dev')) { const pe = $('perf'); pe.hidden = false; const vis = tracks.filter(tr => now - tr.seen < Math.max(.3, 3 / Math.max(1, PERF.fps))).flatMap(tr => tr.nails || []), nr = vis.filter(e => e && e.n >= 2).length, nm = vis.filter(e => e && e.useMask).length;
     PERF.ref = nr; PERF.msk = nm; PERF.tot = vis.length;
-    pe.textContent = `app v9.5 · ${SEG.ep || '?'}${SEG.gpuErr ? ' (GPU falló: ' + SEG.gpuErr + ')' : ''} · IA ${CFG.model.replace('nail_seg_', '').replace('.onnx', '')} · ${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} · cam ${CAMRES}${SEG.sessT ? ' · thumb ' + CFG.thumbModel.replace('nail_seg_', '').replace('.onnx', '') : ''}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
+    pe.textContent = `app v9.6 · ${SEG.ep || '?'}${SEG.gpuErr ? ' (GPU falló: ' + SEG.gpuErr + ')' : ''} · IA ${CFG.model.replace('nail_seg_', '').replace('.onnx', '')} · ${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} · cam ${CAMRES}${SEG.sessT ? ' · thumb ' + CFG.thumbModel.replace('nail_seg_', '').replace('.onnx', '') : ''}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
 }
 function frame(ts) {
   requestAnimationFrame(frame);
@@ -4073,8 +4073,8 @@ function bind() {
     }, 'image/png');
   };
   if (Q.has('dev')) {
-    $('sendGh').hidden = false; const bm = $('btnModel'); bm.hidden = false; bm.textContent = /v3/.test(CFG.model) ? 'AI v3' : 'AI v5';
-    bm.onclick = () => { try { localStorage.setItem('model', /v3/.test(CFG.model) ? 'nail_seg_v5.onnx' : 'nail_seg_v3b.onnx'); } catch (e) {} location.reload(); };
+    $('sendGh').hidden = false; const bm = $('btnModel'); bm.hidden = false; bm.textContent = /v3/.test(CFG.model) ? 'AI v3' : 'AI v6';
+    bm.onclick = () => { try { localStorage.setItem('model', /v3/.test(CFG.model) ? 'nail_seg_v6.onnx' : 'nail_seg_v3b.onnx'); } catch (e) {} location.reload(); };
   }
   $('sendGh').onclick = async () => {
     let repo = '', tok = '';

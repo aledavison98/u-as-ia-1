@@ -24,3 +24,6 @@ Ajuste fino de v4c con recortes de cuatro datasets públicos de Roboflow Univers
 
 ## Diseños del catálogo (catalog/)
 Recortes de fotos de trabajos propios de la mamá de Rambo, usados con su permiso.
+
+## Modelo v6 (nail_seg_v6.onnx)
+Ajuste fino de v5 agregando ~3,000 recortes de uñas pintadas (videos propios de Rambo, marcados automáticamente por color con los puntos de la mano de la telemetría) y cambio de color aleatorio de la uña para que el modelo no aprenda un color específico.
