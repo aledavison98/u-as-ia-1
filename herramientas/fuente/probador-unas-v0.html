@@ -473,7 +473,7 @@ function drawNail(c, d, shape, w, Lt, seed, t, glossK = 1, amb = null) {
     g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, `rgba(255,255,255,${.10 * glossK})`);
     c.fillStyle = g; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
     // color del ambiente: el esmalte toma un poco del color de la luz de la habitación
-    c.fillStyle = `rgba(${amb.r|0},${amb.g|0},${amb.b|0},.045)`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
+    c.fillStyle = `rgba(${amb.r|0},${amb.g|0},${amb.b|0},.09)`;      // tono de la luz del video sobre el diseño c.fillRect(-2, -hw - 2, Lt + 4, w + 4);
     // reflejo de ventana: banda ancha y suave que se desliza con el giro de la mano
     g = c.createLinearGradient(Lt * .1, -hw + gsh * 2.5, Lt * .55, hw + gsh * 2.5);
     g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.42, `rgba(255,255,255,${.10 * glossK})`); g.addColorStop(.5, `rgba(255,255,255,${.17 * glossK})`); g.addColorStop(.58, `rgba(255,255,255,${.10 * glossK})`); g.addColorStop(1, 'rgba(255,255,255,0)');
@@ -483,8 +483,8 @@ function drawNail(c, d, shape, w, Lt, seed, t, glossK = 1, amb = null) {
     c.strokeStyle = 'rgba(0,0,0,.05)'; c.lineWidth = Math.max(1, w * .03); c.stroke();
     // exposición de la escena: en luz baja la uña se oscurece, en luz fuerte gana brillo
     const k = clamp((amb.lum - 140) / 140, -.6, .6);
-    if (k < 0) { c.fillStyle = `rgba(10,5,5,${Math.min(.03, -k * .05)})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }
-    else if (k > .25) { c.fillStyle = `rgba(255,250,245,${(k - .25) * .14})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }
+    if (k < 0) { c.fillStyle = `rgba(10,5,5,${Math.min(.12, -k * .2)})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }
+    else if (k > .2) { c.fillStyle = `rgba(255,250,245,${(k - .2) * .2})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }
     if (amb.tl > .15) { c.fillStyle = `rgba(10,5,5,${Math.min(.04, (amb.tl - .15) * .10)})`; c.fillRect(-2, -hw - 2, Lt + 4, w + 4); }   // mano muy inclinada: la uña recibe menos luz
   }
   c.restore();
@@ -678,7 +678,7 @@ function paintOnMask(e, g, F, fi, ox, oy, ang, w, Lnat, back, ext, wk, t, amb) {
   m.setTransform(1, 0, 0, 1, 0, 0); m.translate(X0, Y0);
   // solo esta uña: ventana suave alrededor de donde la esperamos (quita pedazos de uñas vecinas)
   m.globalCompositeOperation = 'destination-in';
-  m.save(); m.translate(Lnat * .5, 0); m.scale(Lnat * .5 + .45 * w, .62 * w);
+  m.save(); m.translate(Lnat * .5, 0); m.scale(Lnat * .5 + .45 * w, .8 * w);      // ventana más ancha: no corta los bordes reales de la uña
   const rg = m.createRadialGradient(0, 0, 0, 0, 0, 1); rg.addColorStop(0, '#fff'); rg.addColorStop(.82, '#fff'); rg.addColorStop(1, 'rgba(255,255,255,0)');
   m.fillStyle = rg; m.fillRect(-1, -1, 2, 2); m.restore();
   // estirar hacia la punta: forma y largo elegidos, desde la mitad de la uña natural
@@ -1248,7 +1248,7 @@ function renderHands(t, now) {
       const PM = (PAINT_MASK && USE_MASK && refined && e.mkC && e.mkN >= 2 && e.pmOn) ? paintOnMask(e, g, F, fi, ox, oy, ang, w, Lnat, back, ext * (fi === 4 ? .97 : 1), wk, t / 1000, ambX) : null;
       if (PM) {
         ctx.save(); ctx.translate(PM.Ox, PM.Oy); ctx.rotate(ang);
-        ctx.globalAlpha = (FORCE_BACK() || isBack(tr)) ? tr.alpha : tr.alpha * g.vis * pk;
+        ctx.globalAlpha = FORCE_BACK() ? tr.alpha : (isBack(tr) && !(SEG.ready && e.mkN >= 2 && pk < .5)) ? tr.alpha : tr.alpha * g.vis * pk;
         ctx.drawImage(PM.nc, -PM.X0, -PM.Y0); ctx.restore();
         if (window.__mctx) { const mm = window.__mctx; mm.save(); mm.translate(PM.Ox, PM.Oy); mm.rotate(ang); mm.globalAlpha = 1; mm.drawImage(PM.mc, -PM.X0, -PM.Y0); mm.restore();
           (window.__fing = window.__fing || {})[fi] = { x: g.tip.x, y: g.tip.y, vis: g.vis * tr.alpha, refined, ox, oy, ang, w, L: Lnat + back + ext, th: g.th, ed: e.d, ea: e.a, eb: e.b, pres: e.pres, n: e.n, mask: 1, dip: [g.dip.x, g.dip.y], L0: g.L, hr: Math.atan2(tr.p[9].y - tr.p[0].y, tr.p[9].x - tr.p[0].x) }; }
@@ -1256,7 +1256,7 @@ function renderHands(t, now) {
       }
       ctx.save();
       ctx.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); ctx.rotate(ang);
-      ctx.globalAlpha = (FORCE_BACK() || isBack(tr)) ? tr.alpha : tr.alpha * g.vis * pk;   // dorso de la mano: la uña siempre se ve sólida, nunca transparente
+      ctx.globalAlpha = FORCE_BACK() ? tr.alpha : (isBack(tr) && !(SEG.ready && e.mkN >= 2 && pk < .5)) ? tr.alpha : tr.alpha * g.vis * pk;   // dorso de la mano: la uña siempre se ve sólida, nunca transparente
       drawNailSoft(ctx, e, state.design, state.shape, w * padW * WIDTHS[state.wid].k * (fi === 4 ? .97 : 1), (Lnat + back + ext) * (fi === 4 ? .97 : 1), fi + 1, t / 1000, ambX);
       if (window.__mctx) { const m = window.__mctx; m.save(); m.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); m.rotate(ang); nailPath(m, w * padW, Lnat + back + ext, state.shape); m.fillStyle = '#fff'; m.globalAlpha = 1; m.fill(); m.restore(); (window.__fing = window.__fing || {})[fi] = { x: g.tip.x, y: g.tip.y, vis: g.vis * tr.alpha, refined, ox, oy, ang, w, L: Lnat + back + ext, th: g.th, ed: e.d, ea: e.a, eb: e.b, pres: e.pres, n: e.n, mask: 0, cal: pcalGet(fi) ? pcalGet(fi).n : 0, sam: PCAL[fi].length, rej: (window.__prej || {})[fi] || null, mg: !!MGx, mw: MGx ? MGx.wd : null, mL: MGx ? MGx.s1 - MGx.s0 : null, S: g.S, wk: F.wk, dip: [g.dip.x, g.dip.y], L0: g.L, hr: Math.atan2(tr.p[9].y - tr.p[0].y, tr.p[9].x - tr.p[0].x) }; }
       ctx.restore();
@@ -1338,7 +1338,7 @@ function perfTick(now) {      // cuadros por segundo y cuántas lecturas del mod
   PERF.fps = (PERF.vf || 0) / el; PERF.vf = 0; PERF.rate = ((SEG.upd || 0) - PERF.u) / el / nails; PERF.t = now; PERF.f = 0; PERF.u = SEG.upd || 0;
   if (Q.has('dev')) { const pe = $('perf'); pe.hidden = false; const vis = tracks.filter(tr => now - tr.seen < Math.max(.3, 3 / Math.max(1, PERF.fps))).flatMap(tr => tr.nails || []), nr = vis.filter(e => e && e.n >= 2).length, nm = vis.filter(e => e && e.useMask).length;
     PERF.ref = nr; PERF.msk = nm; PERF.tot = vis.length;
-    pe.textContent = `app v9.1 · ${SEG.ep || '?'}${SEG.gpuErr ? ' (GPU falló: ' + SEG.gpuErr + ')' : ''} · IA ${CFG.model.replace('nail_seg_', '').replace('.onnx', '')} · ${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} · cam ${CAMRES}${SEG.sessT ? ' · thumb ' + CFG.thumbModel.replace('nail_seg_', '').replace('.onnx', '') : ''}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
+    pe.textContent = `app v9.2 · ${SEG.ep || '?'}${SEG.gpuErr ? ' (GPU falló: ' + SEG.gpuErr + ')' : ''} · IA ${CFG.model.replace('nail_seg_', '').replace('.onnx', '')} · ${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} · cam ${CAMRES}${SEG.sessT ? ' · thumb ' + CFG.thumbModel.replace('nail_seg_', '').replace('.onnx', '') : ''}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
 }
 function frame(ts) {
   requestAnimationFrame(frame);
@@ -1611,9 +1611,19 @@ function smoothScan() {
       const rk = k => (k === 'w' || k === 'd' || k === 'b') ? all(k) : gsm(medAll(rel.map(x => x ? x[k] : null), Math.round((k === 'L' ? 2.5 : 2) * fps)), sg(.5));
       const th = gsm(unwrapA(N.map(x => x ? x.th : null)), sg(.2)), S = gsm(N.map(x => x ? x.S : null), sg(.5));
       // plantilla de ESTA uña: todas sus lecturas de la IA del video (en el marco del dedo) promediadas → contorno firme que no salta
-      let tmpl = null; { const acc = new Float32Array(MG.U * MG.V); let k0 = 0;
-        for (const y of N) { if (!y || !y.mkA) continue; k0++; for (let k = 0; k < acc.length; k++) acc[k] += y.mkA[k]; }
-        if (k0 >= 3) { tmpl = new Uint8ClampedArray(acc.length); for (let k = 0; k < acc.length; k++) tmpl[k] = acc[k] / k0; } }
+      let tmpl = null; {
+        // 1) se descartan lecturas raras (lejos de la punta, tamaño o lado muy distinto a la mayoría: p. ej. el nudillo del pulgar)
+        const R = N.filter(y => y && y.mkA).map(y => ({ a: y.mkA, g: maskGeom(y.mkA) })).filter(r => r.g);
+        if (R.length >= 3) {
+          const md = k => { const v = R.map(r => r.g[k]).sort((p, q) => p - q); return v[v.length >> 1]; }, mw = md('wd'), mv = md('mv'), mL = (() => { const v = R.map(r => r.g.s1 - r.g.s0).sort((p, q) => p - q); return v[v.length >> 1]; })();
+          const ok = R.filter(r => Math.abs(r.g.wd - mw) < .25 * mw && Math.abs(r.g.mv - mv) < .25 && Math.abs((r.g.s1 - r.g.s0) - mL) < .3 * mL);
+          const use = ok.length >= 3 ? ok : R;
+          // 2) promedio recortado (sin el 20% más alto ni el 20% más bajo de cada punto): borde más nítido que el promedio,
+          //    sin encoger la uña como la mediana pura (que dejaba ver la uña real en los costados)
+          tmpl = new Uint8ClampedArray(MG.U * MG.V); const nU = use.length, col = new Uint8Array(nU), lo = Math.floor(nU * .2), hi = nU - lo;
+          for (let k = 0; k < tmpl.length; k++) { for (let j = 0; j < nU; j++) col[j] = use[j].a[k]; col.sort(); let sm = 0; for (let j = lo; j < hi; j++) sm += col[j]; tmpl[k] = sm / (hi - lo); }
+        }
+      }
       return { N, tmpl, th, S, u: rk('u'), v: rk('v'), d: rk('d'), w: rk('w'), L: rk('L'), b: rk('b'), tx: gsm(g('tx'), sg(.07)), ty: gsm(g('ty'), sg(.07)), pres: gsm(g('pres'), sg(.12)), vis: gsm(g('vis'), sg(.12)), fs: (() => { const a = g('fs').filter(v => v != null).sort((p, q) => p - q), m = a.length ? a[a.length >> 1] : 1; return N.map(() => m); })(),   // el alargado no cambia en el video
         r: gsm(N.map(x => x && x.amb ? x.amb.r : null), sg(.25)), gg: gsm(N.map(x => x && x.amb ? x.amb.g : null), sg(.25)), b2: gsm(N.map(x => x && x.amb ? x.amb.b : null), sg(.25)), lum: gsm(N.map(x => x && x.amb ? x.amb.lum : null), sg(.25)) };
     });
@@ -1702,7 +1712,7 @@ function replayTick(ts) {
   for (const h of F[i].sm || []) {
     h.nails.forEach((q, fi) => {
       if (!q || q.ox == null || q.w == null) return;
-      const pk = clamp((q.pres - .1) / .3, 0, 1), a = h.alpha == null ? 1 : h.alpha; if (a < .02) return;
+      const pk = clamp((q.pres - .1) / .3, 0, 1), a = (h.alpha == null ? 1 : h.alpha) * (q.pres == null ? 1 : Math.max(pk, .0)); if (a < .02) return;      // palma o uña tapada: la IA no ve uña → no se dibuja
       const ang = q.ang, w = q.w, padW = q.refined ? 1.07 : 1, ext = LENGTHS[state.len].ext * w * clamp(q.fs, .3, 1), gy = { nx: h.gy[0], ny: h.gy[1], nz: h.gy[2] };
       const ambR = q.amb ? Object.assign({}, q.amb, { gs: clamp(-gy.nx * Math.sin(ang) + gy.ny * Math.cos(ang), -1, 1), tl: clamp(1 - Math.abs(gy.nz), 0, 1) }) : null;
       if (q.mkA) {
