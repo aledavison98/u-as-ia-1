@@ -886,6 +886,12 @@ function cropInto(cx, cy, th, Sz) {
 // cutícula a dc×(articulación→punta) detrás de la punta del dedo; el borde natural termina end× más allá de la punta; w = ancho relativo
 const UNI = [{ dc: .44, end: .06, w: .97, bkW: .78, LW: 1.3 }, { dc: .47, end: .06, w: 1.03 }, { dc: .41, end: .06, w: 1.05 }, { dc: .41, end: .06, w: 1.02 }, { dc: .5, end: .05, w: 1.0 }];   // medido en fotos de uñas naturales
 const PAINT_MASK = Q.has('paintmask');
+// Calibración por persona: las primeras ~15 lecturas buenas de cada dedo definen sus medidas; si no hay manos 4 s, se asume otra persona
+const PCAL = [[], [], [], [], []]; let pcalSeen = 0, pcalCache = [null, null, null, null, null];
+const pmed = a => { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; };
+function pcalAdd(fi, r) { const a = PCAL[fi]; a.push(r); if (a.length > 60) a.shift(); if (a.length >= 15 && (a.length % 5 === 0 || !pcalCache[fi])) pcalCache[fi] = { b: pmed(a.map(x => x.b)), w: pmed(a.map(x => x.w)), L: pmed(a.map(x => x.L)), v: pmed(a.map(x => x.v)), d: pmed(a.map(x => x.d)), n: a.length }; }
+function pcalGet(fi) { return Q.has('nocal') ? null : pcalCache[fi]; }
+function pcalTick(now, hands) { if (hands) pcalSeen = now; else if (now - pcalSeen > 4 && PCAL.some(a => a.length)) { for (const a of PCAL) a.length = 0; pcalCache = [null, null, null, null, null]; } }
 const MG = { U: 84, V: 40, u0: -2.4, u1: 1.65, v0: -1.05, v1: 1.05 };
 const USE_MASK = !Q.has('nomask');
 function fuseMask(e, g, prob, Sz, F, now) {
@@ -1053,6 +1059,7 @@ function handGyro(tr) {
 }
 /* ───────── Render ───────── */
 function renderHands(t, now) {
+  pcalTick(now, tracks.some(tr => now - tr.seen < .3));
   for (const tr of tracks) {
     const back = FORCE_BACK() || isBack(tr);
     const fresh = now - tr.seen < .12;
@@ -1076,7 +1083,23 @@ function renderHands(t, now) {
         const wg0 = F.wk * g.S, fsT = clamp(g.fs, .5, 1.05);
         // pulgar: su falange se acorta mucho al girar, así que su cutícula y su largo salen del ancho del dedo (no cambia al girar)
         let bk = fi === 0 ? U.bkW * wg0 * fsT : U.dc * L0, lat = 0, dth = 0, wv = wp, Ln = fi === 0 ? U.LW * wg0 * fsT : (U.dc + U.end) * L0;
-        if (MGx) {
+        const P = pcalGet(fi), Lu = fi === 0 ? wg0 * fsT : L0;     // unidad: falange (pulgar: ancho del dedo)
+        if (MGx) {           // la IA mide esta uña: se guarda como medida de ESTA persona
+          const wg = wg0, c = Math.cos(MGx.dth), sn = Math.sin(MGx.dth), bu = MGx.mu + MGx.s0 * c, bv = MGx.mv + MGx.s0 * sn, mL = (MGx.s1 - MGx.s0) * wg;
+          const sb = -bu * wg / Lu, sw = MGx.wd * (fi === 0 ? 1.12 : 1) / U.w, sL = mL / Lu, ub = bk / Lu, uL = Ln / Lu;
+          if (CFG.dbg) (window.__prej = window.__prej || {})[fi] = [sb, ub, sw, sL, uL].map(v => +v.toFixed(2));
+          if (sb > .55 * ub && sb < 2.2 * ub && sw > .55 && sw < 1.5 && sL > .7 * uL && sL < 3.2 * uL) pcalAdd(fi, { b: sb, w: sw, L: sL, v: bv, d: MGx.dth });
+        }
+        if (P) {
+          /* Medidas de la mano de esta persona (mediana de sus primeras lecturas buenas): cutícula, ancho, largo, corrimiento y giro
+             propios de cada dedo. La IA en vivo solo ajusta un poquito encima de eso, así no tiembla ni se sale de su uña. */
+          bk = P.b * Lu; wv = P.w * wp; Ln = Math.max(P.L * Lu, .6 * wv); lat = clamp(P.v * wg0, -.45 * wp, .45 * wp); dth = P.d;
+          if (MGx) {
+            const wg = wg0, c = Math.cos(MGx.dth), sn = Math.sin(MGx.dth), bu = MGx.mu + MGx.s0 * c, bv = MGx.mv + MGx.s0 * sn;
+            bk = clamp(-bu * wg, bk * .94, bk * 1.06); wv = clamp(MGx.wd * wg * (fi === 0 ? 1.12 : 1), wv * (fi === 0 ? .8 : .94), wv * 1.06);
+            lat = lat + clamp(bv * wg - lat, -.1 * wp, .1 * wp); dth = P.d + clamp(MGx.dth - P.d, -.08, .08);
+          }
+        } else if (MGx) {
           const wg = F.wk * g.S, c = Math.cos(MGx.dth), sn = Math.sin(MGx.dth), bu = MGx.mu + MGx.s0 * c, bv = MGx.mv + MGx.s0 * sn;
           bk = clamp(-bu * wg, bk - (fi === 0 ? .12 * wg : .1 * L0), bk + (fi === 0 ? .12 * wg : .16 * L0));
           lat = clamp(bv * wg, -.45 * wp, .45 * wp);       // de lado la uña se ve corrida respecto al hueso: la máscara manda
@@ -1123,7 +1146,7 @@ function renderHands(t, now) {
       if (CFG.dbg && fi === 2) (window.__nl = window.__nl || []).push([ox, oy, ang, w, Lnat, now]);
       // margen para cubrir toda la uña real (costados y cutícula) y que no asome el borde
       const padW = refined ? 1.07 : 1, back = refined ? .05 * w : 0;
-      e.rr = { tx: g.tip.x, ty: g.tip.y, th: g.th, S: g.S, ox, oy, ang, w, Lb: Lnat + back, pres: e.pres == null ? 1 : e.pres, vis: g.vis, fs: g.fs, back, refined, amb: e.amb ? { r: e.amb.r, g: e.amb.g, b: e.amb.b, lum: e.amb.lum } : null };
+      e.rr = { tx: g.tip.x, ty: g.tip.y, th: g.th, S: g.S, ox, oy, ang, w, Lb: Lnat + back, pres: e.pres == null ? 1 : e.pres, vis: g.vis, fs: g.fs, back, refined, cal: !!pcalGet(fi), amb: e.amb ? { r: e.amb.r, g: e.amb.g, b: e.amb.b, lum: e.amb.lum } : null };
       e.dr = [+ox.toFixed(1), +oy.toFixed(1), +ang.toFixed(3), +w.toFixed(1), +(Lnat + back + ext).toFixed(1), +(e.pres == null ? 1 : e.pres).toFixed(2), refined ? 1 : 0, MGx ? 1 : 0];
       e.useMask = !!MGx;
       const pr = e.pres == null ? 1 : e.pres, pk = clamp((pr - .2) / .4, 0, 1);
@@ -1142,7 +1165,7 @@ function renderHands(t, now) {
       ctx.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); ctx.rotate(ang);
       ctx.globalAlpha = (FORCE_BACK() || isBack(tr)) ? tr.alpha : tr.alpha * g.vis * pk;   // dorso de la mano: la uña siempre se ve sólida, nunca transparente
       drawNailSoft(ctx, e, state.design, state.shape, w * padW * WIDTHS[state.wid].k * (fi === 4 ? .97 : 1), (Lnat + back + ext) * (fi === 4 ? .97 : 1), fi + 1, t / 1000, ambX);
-      if (window.__mctx) { const m = window.__mctx; m.save(); m.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); m.rotate(ang); nailPath(m, w * padW, Lnat + back + ext, state.shape); m.fillStyle = '#fff'; m.globalAlpha = 1; m.fill(); m.restore(); (window.__fing = window.__fing || {})[fi] = { x: g.tip.x, y: g.tip.y, vis: g.vis * tr.alpha, refined, ox, oy, ang, w, L: Lnat + back + ext, th: g.th, ed: e.d, ea: e.a, eb: e.b, pres: e.pres, n: e.n, mask: 0, mw: MGx ? MGx.wd : null, mL: MGx ? MGx.s1 - MGx.s0 : null, S: g.S, wk: F.wk, dip: [g.dip.x, g.dip.y], L0: g.L, hr: Math.atan2(tr.p[9].y - tr.p[0].y, tr.p[9].x - tr.p[0].x) }; }
+      if (window.__mctx) { const m = window.__mctx; m.save(); m.translate(ox - Math.cos(ang) * back, oy - Math.sin(ang) * back); m.rotate(ang); nailPath(m, w * padW, Lnat + back + ext, state.shape); m.fillStyle = '#fff'; m.globalAlpha = 1; m.fill(); m.restore(); (window.__fing = window.__fing || {})[fi] = { x: g.tip.x, y: g.tip.y, vis: g.vis * tr.alpha, refined, ox, oy, ang, w, L: Lnat + back + ext, th: g.th, ed: e.d, ea: e.a, eb: e.b, pres: e.pres, n: e.n, mask: 0, cal: pcalGet(fi) ? pcalGet(fi).n : 0, sam: PCAL[fi].length, rej: (window.__prej || {})[fi] || null, mg: !!MGx, mw: MGx ? MGx.wd : null, mL: MGx ? MGx.s1 - MGx.s0 : null, S: g.S, wk: F.wk, dip: [g.dip.x, g.dip.y], L0: g.L, hr: Math.atan2(tr.p[9].y - tr.p[0].y, tr.p[9].x - tr.p[0].x) }; }
       ctx.restore();
     });
   }
@@ -1215,7 +1238,7 @@ function perfTick(now) {      // cuadros por segundo y cuántas lecturas del mod
   PERF.fps = PERF.f / el; PERF.rate = ((SEG.upd || 0) - PERF.u) / el / nails; PERF.t = now; PERF.f = 0; PERF.u = SEG.upd || 0;
   if (Q.has('dev')) { const pe = $('perf'); pe.hidden = false; const vis = tracks.filter(tr => now - tr.seen < Math.max(.3, 3 / Math.max(1, PERF.fps))).flatMap(tr => tr.nails || []), nr = vis.filter(e => e && e.n >= 2).length, nm = vis.filter(e => e && e.useMask).length;
     PERF.ref = nr; PERF.msk = nm; PERF.tot = vis.length;
-    pe.textContent = `app v8.2 · IA ${CFG.model.replace('nail_seg_', '').replace('.onnx', '')} · ${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} · cam ${CAMRES}${SEG.sessT ? ' · thumb ' + CFG.thumbModel.replace('nail_seg_', '').replace('.onnx', '') : ''}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
+    pe.textContent = `app v8.3 · IA ${CFG.model.replace('nail_seg_', '').replace('.onnx', '')} · ${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} · cam ${CAMRES}${SEG.sessT ? ' · thumb ' + CFG.thumbModel.replace('nail_seg_', '').replace('.onnx', '') : ''}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
 }
 function frame(ts) {
   requestAnimationFrame(frame);
@@ -1460,11 +1483,15 @@ function smoothScan() {
       const N = H_.map(h => h && h.nails[fi] ? h.nails[fi] : null), g = k => N.map(x => x ? x[k] : null);
       // El tamaño y la posición de la uña respecto al dedo no cambian de un cuadro a otro: se miden en el marco del dedo
       // (largo del dedo = 1) y se toma la mediana de una ventana grande. Solo el dedo (punta, dirección, escala) se mueve cuadro a cuadro.
-      const good = N.map(x => x && x.refined && x.pres > .5 && x.S > 0 ? x : null);
+      // grabar y probar: con el video completo se usan solo los cuadros medidos ya con las medidas de esta mano (calibrados)
+      const calN = N.filter(x => x && x.cal && x.refined && x.S > 0).length;
+      const good = N.map(x => x && x.refined && x.pres > .5 && x.S > 0 && (calN < 8 || x.cal) ? x : null);
       const src = good.filter(Boolean).length >= 3 ? good : N.map(x => x && x.S > 0 ? x : null);   // si casi no hubo medidas firmes, se usan todas
       const rel = src.map(x => { if (!x) return null; const dx = x.ox - x.tx, dy = x.oy - x.ty, c = Math.cos(x.th), sn = Math.sin(x.th);
         return { u: (dx * c + dy * sn) / x.S, v: (-dx * sn + dy * c) / x.S, d: Math.atan2(Math.sin(x.ang - x.th), Math.cos(x.ang - x.th)), w: x.w / x.S, L: x.Lb / x.S, b: x.back / x.S }; });
-      const rk = k => gsm(medAll(rel.map(x => x ? x[k] : null), Math.round((k === 'w' ? 6 : k === 'L' ? 2.5 : 1.6) * fps)), sg(.5));
+      // ancho, giro respecto al dedo y base: constantes de la uña de esa persona → mediana de TODO el video (no tiemblan nunca)
+      const all = k => { const a = rel.filter(Boolean).map(x => x[k]).sort((p, q) => p - q); const m = a.length ? a[a.length >> 1] : null; return rel.map(() => m); };
+      const rk = k => (k === 'w' || k === 'd' || k === 'b') ? all(k) : gsm(medAll(rel.map(x => x ? x[k] : null), Math.round((k === 'L' ? 2.5 : 2) * fps)), sg(.5));
       const th = gsm(unwrapA(N.map(x => x ? x.th : null)), sg(.2)), S = gsm(N.map(x => x ? x.S : null), sg(.25));
       return { N, th, S, u: rk('u'), v: rk('v'), d: rk('d'), w: rk('w'), L: rk('L'), b: rk('b'), tx: gsm(g('tx'), sg(.07)), ty: gsm(g('ty'), sg(.07)), pres: gsm(g('pres'), sg(.12)), vis: gsm(g('vis'), sg(.12)), fs: gsm(g('fs'), sg(.2)),
         r: gsm(N.map(x => x && x.amb ? x.amb.r : null), sg(.25)), gg: gsm(N.map(x => x && x.amb ? x.amb.g : null), sg(.25)), b2: gsm(N.map(x => x && x.amb ? x.amb.b : null), sg(.25)), lum: gsm(N.map(x => x && x.amb ? x.amb.lum : null), sg(.25)) };
