@@ -157,7 +157,7 @@ label.ghost{display:grid;place-items:center;cursor:pointer;font-size:14px}
       <button id="bookRv">Book this design</button>
       <button class="alt" id="again">Try again</button>
     </div>
-    <button class="alt" id="sendGh" hidden>Send to GitHub</button>
+    <div class="row"><button class="alt" id="sendGh" hidden>Send to GitHub</button><button class="alt" id="shareTg" hidden>Send by Telegram…</button></div>
     <p id="ghSt" hidden style="font-size:12px;opacity:.8;margin:6px 0 0;text-align:center"></p>
   </div>
 </div>
@@ -3412,10 +3412,10 @@ function renderHands(t, now) {
         /* Medida universal (idea de Rambo): desde el final de la yema (punta del dedo) se mide hacia atrás hasta la U de la
            cutícula; esa distancia es casi la misma proporción de la última falange en todas las manos, con un valor por dedo
            (medido en tus fotos y videos). El ancho también es por dedo. La IA solo corrige un poco esas medidas. */
-        const U = UNI[fi], L0 = g.L, nx = -g.dy, ny = g.dx, wp = F.wk * g.S * U.w;
+        const U = UNI[fi], L0 = g.L, nx = -g.dy, ny = g.dx, wp = fi === 0 ? .125 * 1.15 * g.S : F.wk * g.S * U.w;     // pulgar: máximo 1.15× la uña del índice
         const wg0 = F.wk * g.S, fsT = clamp(g.fs, .5, 1.05);
         // pulgar: su falange se acorta mucho al girar, así que su cutícula y su largo salen del ancho del dedo (no cambia al girar)
-        let bk = fi === 0 ? U.bkW * wg0 * fsT : U.dc * L0, lat = 0, dth = 0, wv = wp, Ln = fi === 0 ? U.LW * wg0 * fsT : (U.dc + U.end) * L0;
+        let bk = fi === 0 ? U.bkW * wg0 * fsT : U.dc * L0, lat = 0, dth = 0, wv = wp, Ln = fi === 0 ? 1.2 * wp * fsT : (U.dc + U.end) * L0;
         const P = pcalGet(fi), Lu = fi === 0 ? wg0 * fsT : L0;     // unidad: falange (pulgar: ancho del dedo)
         if (MGx) {           // la IA mide esta uña: se guarda como medida de ESTA persona
           const wg = wg0, c = Math.cos(MGx.dth), sn = Math.sin(MGx.dth), bu = MGx.mu + MGx.s0 * c, bv = MGx.mv + MGx.s0 * sn, mL = (MGx.s1 - MGx.s0) * wg;
@@ -3438,7 +3438,7 @@ function renderHands(t, now) {
           lat = clamp(bv * wg, -.45 * wp, .45 * wp);       // de lado la uña se ve corrida respecto al hueso: la máscara manda
           dth = clamp(MGx.dth, fi === 0 ? -.7 : -.25, fi === 0 ? .7 : .25);      // el pulgar casi siempre se ve girado respecto a su hueso
           wv = clamp(MGx.wd * wg * (fi === 0 ? 1.12 : 1), (fi === 0 ? .65 : .9) * wp, 1.1 * wp);      // ancho universal por dedo; la IA solo lo mueve ±10% (pulgar de lado: puede angostarse)    // pulgar de lado: la uña también se ve de lado (más angosta)
-          const mL = (MGx.s1 - MGx.s0) * wg; Ln = fi === 0 ? clamp(mL, .9 * Ln, 1.2 * Ln) : clamp(mL, Ln, Ln + .7 * L0);               // si ya trae uña larga, se tapa completa
+          const mL = (MGx.s1 - MGx.s0) * wg; Ln = fi === 0 ? clamp(mL, .9 * Ln, 1.15 * Ln) : clamp(mL, Ln, Ln + .7 * L0);               // si ya trae uña larga, se tapa completa
         }
         ox = g.tip.x - g.dx * bk + nx * lat; oy = g.tip.y - g.dy * bk + ny * lat;
         ang = g.th + dth; w = wv; Lnat = Math.max(Ln, .6 * w);
@@ -3571,7 +3571,7 @@ function perfTick(now) {      // cuadros por segundo y cuántas lecturas del mod
   PERF.fps = PERF.f / el; PERF.rate = ((SEG.upd || 0) - PERF.u) / el / nails; PERF.t = now; PERF.f = 0; PERF.u = SEG.upd || 0;
   if (Q.has('dev')) { const pe = $('perf'); pe.hidden = false; const vis = tracks.filter(tr => now - tr.seen < Math.max(.3, 3 / Math.max(1, PERF.fps))).flatMap(tr => tr.nails || []), nr = vis.filter(e => e && e.n >= 2).length, nm = vis.filter(e => e && e.useMask).length;
     PERF.ref = nr; PERF.msk = nm; PERF.tot = vis.length;
-    pe.textContent = `app v8.4 · IA ${CFG.model.replace('nail_seg_', '').replace('.onnx', '')} · ${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} · cam ${CAMRES}${SEG.sessT ? ' · thumb ' + CFG.thumbModel.replace('nail_seg_', '').replace('.onnx', '') : ''}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
+    pe.textContent = `app v8.5 · IA ${CFG.model.replace('nail_seg_', '').replace('.onnx', '')} · ${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} · cam ${CAMRES}${SEG.sessT ? ' · thumb ' + CFG.thumbModel.replace('nail_seg_', '').replace('.onnx', '') : ''}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
 }
 function frame(ts) {
   requestAnimationFrame(frame);
@@ -3736,6 +3736,13 @@ function startRec() {
 }
 function stopRec() { if (rec && rec.state !== 'inactive') rec.stop(); }
 const recNails = () => rec;
+function telemetry(stamp) {
+  return { version: 2, date: stamp, ua: navigator.userAgent, W, H, camera: facing, model: CFG.model, design: state.design.id, shape: state.shape, length: state.len, width: state.wid,
+        perf: { cam: CAMRES, fps: +PERF.fps.toFixed(1), modelMs: +(SEG.ms || 0).toFixed(1), batch: !!SEG.batch, nailsPerRun: +(SEG.bn || 1).toFixed(1), readsPerNailPerSec: +PERF.rate.toFixed(2), aiSees: PERF.ref, onMask: PERF.msk, nails: PERF.tot },
+        ai: { ready: !!SEG.ready, error: SEG.err || null },
+        note: 'nails: [x, y, angle, width, length, presence, ai_refined, painted_on_mask]; landmarks normalized 0..1; no images',
+        frames: window.__recLog || [] };
+}
 function showReview() {
   const v = $('rv'); if (v.src) URL.revokeObjectURL(v.src);
   v.src = URL.createObjectURL(recBlob); v.muted = true; v.play().catch(() => {});
@@ -3743,6 +3750,15 @@ function showReview() {
   const file = new File([recBlob], 'my-nails.' + (recBlob.type.includes('mp4') ? 'mp4' : 'webm'), { type: recBlob.type });
   const canShare = navigator.canShare && navigator.canShare({ files: [file] });
   $('share').textContent = canShare ? 'Share' : 'Save video';
+  // modo dev: mandar video + números por la hoja de compartir del teléfono (Telegram, AirDrop, correo…)
+  const tg = $('shareTg'); tg.hidden = !Q.has('dev');
+  tg.onclick = async () => {
+    const d0 = new Date(), p2 = v => String(v).padStart(2, '0'), stamp = `${d0.getFullYear()}-${p2(d0.getMonth() + 1)}-${p2(d0.getDate())}_${p2(d0.getHours())}-${p2(d0.getMinutes())}-${p2(d0.getSeconds())}`;
+    const tj = new File([JSON.stringify(telemetry(stamp))], 'telemetria_' + stamp + '.json', { type: 'application/json' }), vf = new File([recBlob], 'video_' + stamp + '.' + (recBlob.type.includes('mp4') ? 'mp4' : 'webm'), { type: recBlob.type });
+    const files = navigator.canShare && navigator.canShare({ files: [vf, tj] }) ? [vf, tj] : navigator.canShare && navigator.canShare({ files: [vf] }) ? [vf] : null;
+    if (files) { try { await navigator.share({ files, title: 'Nail try-on test ' + stamp }); } catch (e) {} if (files.length === 1) toast('Your phone only shares the video; numbers saved too'); }
+    if (!files || files.length === 1) { const a = document.createElement('a'); a.href = URL.createObjectURL(tj); a.download = tj.name; document.body.appendChild(a); a.click(); a.remove(); }
+  };
   $('share').onclick = async () => {
     if (canShare) { try { await navigator.share({ files: [file], text: bookingText() }); } catch (e) {} }
     else { const a = document.createElement('a'); a.href = v.src; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); }
@@ -3852,7 +3868,7 @@ async function finishScan() {
   window.__scanDbg = { all: scan.frames.length, withBlob: F.length, withHands: F.filter(f => f.hands.length).length };
   if (F.length < SCAN_MIN || !F.some(f => f.hands.length)) { scan.phase = 'idle'; scan.frames = []; toast('The scan did not see your hand. Try again with more light.'); return; }
   scan.frames = F;
-  if (!Q.has('noreanalyze')) await reanalyzeScan(F);
+  if (Q.has('reanalyze')) await reanalyzeScan(F);      // en el iPhone tardaba más de 2 min y torcía uñas: apagado
   smoothScan();
   const dur = F[F.length - 1].t - F[0].t + 1 / SCAN_FPS;
   scan.rp = { bm: new Map(), i: -1, start: performance.now() / 1000, dur, last: null, ts0: F[0].t };
@@ -3940,7 +3956,8 @@ function replayTick(ts) {
 /* ───────── Arranque ───────── */
 function bind() {
   $('salon').textContent = CFG.salon;
-  if (!Q.has('dev')) { $('btnRecV').hidden = true; $('btnLog').hidden = true; $('btnExport').hidden = true; }   // herramientas de recolección de datos: solo con ?dev
+  $('btnRecV').hidden = true; $('btnLog').hidden = true; $('btnExport').hidden = true;   // solo 2 botones de grabar: escanear (abajo) y grabar para mandar (arriba, modo dev)
+  if (!Q.has('dev')) $('btnRecN').hidden = true;   // herramientas de recolección de datos: solo con ?dev
   $('book').onclick = book; $('bookRv').onclick = book;
   $('rec').onclick = scanClick;
   $('btnLive').onclick = leaveReplay;
@@ -3979,11 +3996,7 @@ function bind() {
     };
     try {
       st.textContent = 'Uploading telemetry…';
-      const info = { version: 2, date: stamp, ua: navigator.userAgent, W, H, camera: facing, model: CFG.model, design: state.design.id, shape: state.shape, length: state.len, width: state.wid,
-        perf: { cam: CAMRES, fps: +PERF.fps.toFixed(1), modelMs: +(SEG.ms || 0).toFixed(1), batch: !!SEG.batch, nailsPerRun: +(SEG.bn || 1).toFixed(1), readsPerNailPerSec: +PERF.rate.toFixed(2), aiSees: PERF.ref, onMask: PERF.msk, nails: PERF.tot },
-        ai: { ready: !!SEG.ready, error: SEG.err || null },
-        note: 'nails: [x, y, angle, width, length, presence, ai_refined, painted_on_mask]; landmarks normalized 0..1; no images',
-        frames: window.__recLog || [] };
+      const info = telemetry(stamp);
       await put(`avances/${stamp}/telemetria.json`, btoa(unescape(encodeURIComponent(JSON.stringify(info)))), 'Telemetría ' + stamp);
       const mb = recBlob.size / 1048576;
       if (mb > 40) throw new Error('VIDEO ' + mb.toFixed(0) + ' MB');
