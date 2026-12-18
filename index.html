@@ -2937,6 +2937,9 @@ function updateTracks(dets, now) {
   }
   tracks = tracks.filter(tr => now - tr.seen < .8);
   // calibración: la primera mano estable se toma como "dorso hacia la cámara"
+  // cámara trasera: regla fija medida en tus videos (mano derecha con dorso a la cámara → giro +, izquierda → −);
+  // así no importa si la primera mano que se ve es la palma
+  if (facing === 'environment' && calib.Right == null) { calib.Right = 1; calib.Left = -1; }
   if (calib.Left == null && calib.Right == null) {
     const tr = tracks.find(t => t.frames >= 14 && Math.abs(t.sgn) > .6);
     if (tr) {
@@ -3447,9 +3450,11 @@ function drawGyroDev(now) {
 /* ───────── Render ───────── */
 let DEVM = null;
 function renderHands(t, now) {
+  const PALM = tr => !FORCE_BACK() && isBack(tr) === false && Math.abs(tr.sgn) > .5;      // palma hacia la cámara: ahí no hay uñas que pintar
   DEVM = Q.has('dev') ? [] : null;
   pcalTick(now, tracks.some(tr => now - tr.seen < .3));
   for (const tr of tracks) {
+    if (PALM(tr)) continue;
     const back = FORCE_BACK() || isBack(tr);
     const fresh = now - tr.seen < .12;
     const target = fresh ? 1 : 0;
@@ -3637,7 +3642,7 @@ function perfTick(now) {      // cuadros por segundo y cuántas lecturas del mod
   PERF.fps = (PERF.vf || 0) / el; PERF.vf = 0; PERF.rate = ((SEG.upd || 0) - PERF.u) / el / nails; PERF.t = now; PERF.f = 0; PERF.u = SEG.upd || 0;
   if (Q.has('dev')) { const pe = $('perf'); pe.hidden = false; const vis = tracks.filter(tr => now - tr.seen < Math.max(.3, 3 / Math.max(1, PERF.fps))).flatMap(tr => tr.nails || []), nr = vis.filter(e => e && e.n >= 2).length, nm = vis.filter(e => e && e.useMask).length;
     PERF.ref = nr; PERF.msk = nm; PERF.tot = vis.length;
-    pe.textContent = `app v9.2 · ${SEG.ep || '?'}${SEG.gpuErr ? ' (GPU falló: ' + SEG.gpuErr + ')' : ''} · IA ${CFG.model.replace('nail_seg_', '').replace('.onnx', '')} · ${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} · cam ${CAMRES}${SEG.sessT ? ' · thumb ' + CFG.thumbModel.replace('nail_seg_', '').replace('.onnx', '') : ''}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
+    pe.textContent = `app v9.3 · ${SEG.ep || '?'}${SEG.gpuErr ? ' (GPU falló: ' + SEG.gpuErr + ')' : ''} · IA ${CFG.model.replace('nail_seg_', '').replace('.onnx', '')} · ${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} · cam ${CAMRES}${SEG.sessT ? ' · thumb ' + CFG.thumbModel.replace('nail_seg_', '').replace('.onnx', '') : ''}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
 }
 function frame(ts) {
   requestAnimationFrame(frame);
