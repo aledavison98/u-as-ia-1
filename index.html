@@ -2481,6 +2481,7 @@ const CFG = {
   demo: Q.has('demo'),
   noise: +(Q.get('noise')||0), sim: Q.has('sim'), clip: Q.get('clip') || '', eval: Q.has('eval'),
   still: Q.get('still') || '', lmj: Q.get('lmj') || '', dbg: Q.has('debug'),
+  thumbModel: Q.get('thumb') || 'nail_seg_thumb_192.onnx',
   model: Q.get('model') || (() => { try { return localStorage.getItem('model'); } catch (e) { return null; } })() || 'nail_seg_v5.onnx',
   store: (Q.get('s') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 48)
 };
@@ -3003,6 +3004,29 @@ const fc = document.createElement('canvas'), fctx = fc.getContext('2d');
 const crop = document.createElement('canvas'); crop.width = crop.height = 128;
 const cctx = crop.getContext('2d', { willReadFrequently: true }); cctx.imageSmoothingQuality = 'high';
 const segIn = new Float32Array(3 * 128 * 128);
+/* Recorte en alta (192×192) para los modelos _192: la uña se lee con más pixeles (bordes, ancho y largo más exactos).
+   Lo que se muestra en pantalla no cambia. El resultado se pasa a 128×128 para el resto del proceso. */
+const cropH = document.createElement('canvas'), chctx = cropH.getContext('2d', { willReadFrequently: true }); chctx.imageSmoothingQuality = 'high';
+const segN = name => /_192/.test(name || '') ? 192 : 128;
+function segPrepN(g, Sz, n) {
+  if (n === 128) { const d = segPrep(g, Sz); return { im: d, inp: d }; }
+  if (cropH.width !== n) { cropH.width = cropH.height = n; }
+  chctx.setTransform(1, 0, 0, 1, 0, 0); chctx.fillStyle = '#000'; chctx.fillRect(0, 0, n, n);
+  chctx.translate(n / 2, n / 2); chctx.scale(n / Sz, n / Sz); chctx.rotate(-(g.cth + Math.PI / 2)); chctx.translate(-g.cx, -g.cy);
+  chctx.drawImage(fc, 0, 0); chctx.setTransform(1, 0, 0, 1, 0, 0);
+  const inp = chctx.getImageData(0, 0, n, n).data;
+  cctx.setTransform(1, 0, 0, 1, 0, 0); cctx.drawImage(cropH, 0, 0, 128, 128);
+  return { im: cctx.getImageData(0, 0, 128, 128).data, inp };
+}
+function fillIn(dst, o0, inp, n) { const nn = n * n; for (let i = 0; i < nn; i++) { const o = i * 4; dst[o0 + i] = (inp[o] / 255 - .5) * 2; dst[o0 + nn + i] = (inp[o + 1] / 255 - .5) * 2; dst[o0 + 2 * nn + i] = (inp[o + 2] / 255 - .5) * 2; } }
+function probTo128(P, n) {      // n×n → 128×128 (promedio por zona)
+  if (n === 128) return P; const out = new Float32Array(16384), k = n / 128;
+  for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
+    const sx = (x + .5) * k - .5, sy = (y + .5) * k - .5, x0 = Math.max(0, Math.floor(sx)), y0 = Math.max(0, Math.floor(sy)), x1 = Math.min(n - 1, x0 + 1), y1 = Math.min(n - 1, y0 + 1), fx = sx - x0, fy = sy - y0;
+    out[y * 128 + x] = (P[y0 * n + x0] * (1 - fx) + P[y0 * n + x1] * fx) * (1 - fy) + (P[y1 * n + x0] * (1 - fx) + P[y1 * n + x1] * fx) * fy;
+  }
+  return out;
+}
 const FORCE_BACK = () => !!CFG.still || CFG.eval;
 window.__seg = SEG;
 
@@ -3014,12 +3038,13 @@ async function initSeg() {
     ort.env.wasm.wasmPaths = ORT_BASE; ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = true;   // corre en segundo plano, sin frenar el video
     const r = await fetch(CFG.model); if (!r.ok) throw new Error('modelo ' + r.status);
     SEG.sess = await ort.InferenceSession.create(await r.arrayBuffer(), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
-    try { await SEG.sess.run({ image: new ort.Tensor('float32', new Float32Array(2 * 49152), [2, 3, 128, 128]) }); SEG.batch = !Q.has('nobatch'); } catch (e) { SEG.batch = false; }
+    SEG.n = segN(CFG.model);
+    try { const nn = SEG.n; await SEG.sess.run({ image: new ort.Tensor('float32', new Float32Array(2 * 3 * nn * nn), [2, 3, nn, nn]) }); SEG.batch = !Q.has('nobatch'); } catch (e) { SEG.batch = false; }
     SEG.ready = true;
     // el pulgar (sobre todo de lado) lo lee mejor su propio modelo (v3b: 0.86 contra 0.46 en pulgar de lado)
-    const TM = 'nail_seg_v3b.onnx';
+    const TM = CFG.thumbModel;
     if (!Q.has('onemodel') && CFG.model !== TM) fetch(TM).then(r2 => r2.ok ? r2.arrayBuffer() : null).then(b => b && ort.InferenceSession.create(b, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }))
-      .then(ss => { if (ss) SEG.sessT = ss; }).catch(e => console.warn('modelo del pulgar', e));
+      .then(ss => { if (ss) { SEG.nT = segN(TM); SEG.sessT = ss; } }).catch(e => console.warn('modelo del pulgar', e));
   } catch (e) { SEG.err = String((e && e.message) || e); console.warn('Segmentación de uñas no disponible; uso solo los puntos de la mano.', e); }
 }
 
@@ -3091,10 +3116,10 @@ function analyzeMask(p, im) {
     comps.push({ id, area, cx: sx / area, cy: sy / area, pix });
   }
   let total = 0;
-  for (const c of comps) {
-    const ex = (c.cx - 64) / 42, ey = (c.cy - 64) / 60;
-    if (c.area >= 30 && ex * ex + ey * ey < 1) { for (const q of c.pix) keep[q] = 1; total += c.area; }
-  }
+  // solo la mancha principal (y pedazos grandes de la misma uña): manchitas sueltas torcían la dirección y el ancho
+  const inC = comps.filter(c => { const ex = (c.cx - 64) / 42, ey = (c.cy - 64) / 60; return c.area >= 30 && ex * ex + ey * ey < 1; });
+  const big = inC.reduce((a, c) => (!a || c.area > a.area ? c : a), null);
+  for (const c of inC) if (c === big || (c.area > .35 * big.area && Math.hypot(c.cx - big.cx, c.cy - big.cy) < 30)) { for (const q of c.pix) keep[q] = 1; total += c.area; }
   if (total < 350) return null;
   // relleno por filas (tapa los huecos internos) y regresión de la línea central
   const rows = [];
@@ -3212,7 +3237,7 @@ function maskGeom(A) {
   const mu = su / sw, mv = sv / sw; let cuu = 0, cvv = 0, cuv = 0;
   for (let j = 0; j < MG.V; j++) for (let i = 0; i < MG.U; i++) { const a = A[j * MG.U + i] / 255; if (a < .5) continue; const u = MG.u0 + (i + .5) * du - mu, v = MG.v0 + (j + .5) * dv - mv; cuu += a * u * u; cvv += a * v * v; cuv += a * u * v; }
   cuu /= sw; cvv /= sw; cuv /= sw;
-  const dth = clamp(.5 * Math.atan2(2 * cuv, cuu - cvv), -.35, .35), c = Math.cos(dth), sn = Math.sin(dth);
+  const dth = clamp(.5 * Math.atan2(2 * cuv, cuu - cvv), -.6, .6), c = Math.cos(dth), sn = Math.sin(dth);
   const ss = [], pp = [];
   for (let j = 0; j < MG.V; j++) for (let i = 0; i < MG.U; i++) { const a = A[j * MG.U + i] / 255; if (a < .5) continue; const u = MG.u0 + (i + .5) * du - mu, v = MG.v0 + (j + .5) * dv - mv; ss.push(u * c + v * sn); pp.push(-u * sn + v * c); }
   ss.sort((x, y) => x - y); pp.sort((x, y) => x - y);
@@ -3225,7 +3250,13 @@ async function segOne(tr, fi, g, now) {
   // dos escalas, como los modelos en cascada: un recorte amplio (contexto) y, ya ubicada la uña, uno cercano (detalle fino) alternados
   const e0 = tr.nails && tr.nails[fi], close = USE_MASK && e0 && e0.n >= 4 && (e0.mkN || 0) % 2 === 1;
   const Sz = (close ? 2.05 : 2.8) * g.w;
-  return segRun(tr, fi, g, now, segPrep(g, Sz), Sz);
+  const useT = fi === 0 && SEG.sessT, n = useT ? SEG.nT : SEG.n, pr = segPrepN(g, Sz, n), inp = new Float32Array(3 * n * n); fillIn(inp, 0, pr.inp, n);
+  const t0 = performance.now();
+  const out = await (useT ? SEG.sessT : SEG.sess).run({ image: new ort.Tensor('float32', inp, [1, 3, n, n]) });
+  SEG.ms = SEG.ms ? lerp(SEG.ms, performance.now() - t0, .2) : performance.now() - t0;
+  const pq = probTo128(out.probabilities.data, n);
+  if (CFG.dbg) (window.__segs = window.__segs || {})[fi] = { crop: (n === 128 ? crop : cropH).toDataURL(), prob: Array.from(pq, v => Math.round(v * 255)), n };
+  segPost(tr, fi, g, now, pr.im, Sz, pq);
 }
 function segPrep(g, Sz) { cropInto(g.cx, g.cy, g.cth, Sz); return cctx.getImageData(0, 0, 128, 128).data; }
 async function segRun(tr, fi, g, now, im, Sz) {
@@ -3240,6 +3271,7 @@ async function segRun(tr, fi, g, now, im, Sz) {
 function segPost(tr, fi, g, now, im, Sz, prob) {
   SEG.upd = (SEG.upd || 0) + 1;
   const r = analyzeMask(prob, im);
+  if (CFG.dbg && window.__segs && window.__segs[fi]) window.__segs[fi].r = r ? { dl: +r.dl.toFixed(3), ww: +r.ww.toFixed(1), lenX: +r.lenX.toFixed(1), oa: +r.oa.toFixed(1), ob: +r.ob.toFixed(1) } : null;
   tr.nails = tr.nails || FINGERS.map(newEst);
   { const e0 = tr.nails[fi]; e0.pres = lerp(e0.pres == null ? .7 : e0.pres, r ? 1 : 0, r ? .4 : .3); }   // ¿el modelo ve una uña aquí? (tapada por otra mano, dedo doblado hacia la palma…)
   if (!r) return;
@@ -3248,7 +3280,11 @@ function segPost(tr, fi, g, now, im, Sz, prob) {
   if (w / (F.wk * g.S) < .55 || w / (F.wk * g.S) > 1.8 || Ln / g.Lb < .4 || Ln / g.Lb > 2.6) return;   // medida absurda: se ignora
   tr.nails = tr.nails || FINGERS.map(newEst);
   const e = tr.nails[fi], S = g.S, t = now;
-  if (e.n >= 4 && (Math.abs(w / S - e.w) / e.w > .25 || Math.abs(Ln / S - e.L) / e.L > .3)) return;      // se sale de lo que ya sabemos de esta uña
+  if (e.n >= 4 && (Math.abs(w / S - e.w) / e.w > .25 || Math.abs(Ln / S - e.L) / e.L > .3)) {      // se sale de lo que ya sabemos de esta uña
+    if (++e.rej < 6) return;
+    e.n = 0; for (const k in e.h) e.h[k].length = 0; e.mkN = 0; e.mkC = null; e.mg = null;     // 6 lecturas seguidas dicen otra cosa: lo aprendido estaba mal, se vuelve a medir
+  }
+  e.rej = 0;
   if (USE_MASK) fuseMask(e, g, r.km, Sz, F, now);      // solo lecturas que pasaron los filtros de arriba, y solo la mancha de esta uña
   // punto de la cutícula en el lienzo y su posición respecto a la punta del dedo (a lo largo y a lo ancho del dedo)
   const nx = -g.dy, ny = g.dx, cdx = Math.cos(g.cth), cdy = Math.sin(g.cth), cnx = -cdy, cny = cdx;
@@ -3290,18 +3326,18 @@ async function segBatch(jobs0, now) {
   if (jobs.length) await segBatchOn(SEG.sess, jobs, now);
 }
 async function segBatchOn(sess, jobs, now) {
-  const n = jobs.length, input = new Float32Array(n * 49152), ims = [], szs = [];
+  const N = sess === SEG.sessT ? SEG.nT : SEG.n, n = jobs.length, input = new Float32Array(n * 3 * N * N), ims = [], szs = [];
   jobs.forEach(([tr, fi, g], j) => {
     const e0 = tr.nails && tr.nails[fi], close = USE_MASK && e0 && e0.n >= 4 && (e0.mkN || 0) % 2 === 1;
-    const Sz = (close ? 2.05 : 2.8) * g.w, im = segPrep(g, Sz), o0 = j * 49152;
-    for (let i = 0; i < 16384; i++) { const o = i * 4; input[o0 + i] = (im[o] / 255 - .5) * 2; input[o0 + 16384 + i] = (im[o + 1] / 255 - .5) * 2; input[o0 + 32768 + i] = (im[o + 2] / 255 - .5) * 2; }
+    const Sz = (close ? 2.05 : 2.8) * g.w, pr = segPrepN(g, Sz, N), im = pr.im; fillIn(input, j * 3 * N * N, pr.inp, N);
+    if (CFG.dbg) (window.__segs = window.__segs || {})[fi] = { crop: (N === 128 ? crop : cropH).toDataURL(), N };
     ims.push(im); szs.push(Sz);
   });
   const t0 = performance.now();
-  const out = await sess.run({ image: new ort.Tensor('float32', input, [n, 3, 128, 128]) });
+  const out = await sess.run({ image: new ort.Tensor('float32', input, [n, 3, N, N]) });
   const dt = performance.now() - t0; SEG.ms = SEG.ms ? lerp(SEG.ms, dt, .2) : dt; SEG.bn = SEG.bn ? lerp(SEG.bn, n, .2) : n;
   const P = out.probabilities.data;
-  jobs.forEach(([tr, fi, g], j) => segPost(tr, fi, g, now, ims[j], szs[j], P.subarray(j * 16384, (j + 1) * 16384)));
+  jobs.forEach(([tr, fi, g], j) => { const pq = probTo128(P.subarray(j * N * N, (j + 1) * N * N), N); if (CFG.dbg && window.__segs && window.__segs[fi]) window.__segs[fi].prob = Array.from(pq, v => Math.round(v * 255)); segPost(tr, fi, g, now, ims[j], szs[j], pq); });
 }
 
 /* Giroscopio virtual: orientación 3D de la mano (normal de la palma) a partir de los puntos 0, 5 y 17.
@@ -3343,8 +3379,8 @@ function renderHands(t, now) {
           const wg = F.wk * g.S, c = Math.cos(MGx.dth), sn = Math.sin(MGx.dth), bu = MGx.mu + MGx.s0 * c, bv = MGx.mv + MGx.s0 * sn;
           bk = clamp(-bu * wg, bk - (fi === 0 ? .12 * wg : .1 * L0), bk + (fi === 0 ? .12 * wg : .16 * L0));
           lat = clamp(bv * wg, -.45 * wp, .45 * wp);       // de lado la uña se ve corrida respecto al hueso: la máscara manda
-          dth = clamp(MGx.dth, fi === 0 ? -.4 : -.25, fi === 0 ? .4 : .25);
-          wv = clamp(MGx.wd * wg, (fi === 0 ? .6 : .9) * wp, 1.1 * wp);      // ancho universal por dedo; la IA solo lo mueve ±10% (pulgar de lado: puede angostarse)    // pulgar de lado: la uña también se ve de lado (más angosta)
+          dth = clamp(MGx.dth, fi === 0 ? -.7 : -.25, fi === 0 ? .7 : .25);      // el pulgar casi siempre se ve girado respecto a su hueso
+          wv = clamp(MGx.wd * wg * (fi === 0 ? 1.12 : 1), (fi === 0 ? .65 : .9) * wp, 1.1 * wp);      // ancho universal por dedo; la IA solo lo mueve ±10% (pulgar de lado: puede angostarse)    // pulgar de lado: la uña también se ve de lado (más angosta)
           const mL = (MGx.s1 - MGx.s0) * wg; Ln = fi === 0 ? clamp(mL, .9 * Ln, 1.2 * Ln) : clamp(mL, Ln, Ln + .7 * L0);               // si ya trae uña larga, se tapa completa
         }
         ox = g.tip.x - g.dx * bk + nx * lat; oy = g.tip.y - g.dy * bk + ny * lat;
@@ -3478,7 +3514,7 @@ function perfTick(now) {      // cuadros por segundo y cuántas lecturas del mod
   PERF.fps = PERF.f / el; PERF.rate = ((SEG.upd || 0) - PERF.u) / el / nails; PERF.t = now; PERF.f = 0; PERF.u = SEG.upd || 0;
   if (Q.has('dev')) { const pe = $('perf'); pe.hidden = false; const vis = tracks.filter(tr => now - tr.seen < Math.max(.3, 3 / Math.max(1, PERF.fps))).flatMap(tr => tr.nails || []), nr = vis.filter(e => e && e.n >= 2).length, nm = vis.filter(e => e && e.useMask).length;
     PERF.ref = nr; PERF.msk = nm; PERF.tot = vis.length;
-    pe.textContent = `${CFG.model.replace('nail_seg_', '').replace('.onnx', '')} · ${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} · cam ${CAMRES}${SEG.sessT ? ' · thumb v3b' : ''}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
+    pe.textContent = `${CFG.model.replace('nail_seg_', '').replace('.onnx', '')} · ${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} · cam ${CAMRES}${SEG.sessT ? ' · thumb ' + CFG.thumbModel.replace('nail_seg_', '').replace('.onnx', '') : ''}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
 }
 function frame(ts) {
   requestAnimationFrame(frame);
