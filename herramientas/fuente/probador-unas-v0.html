@@ -910,16 +910,18 @@ const pmed = a => { const b = a.slice().sort((x, y) => x - y); return b[b.length
 function pcalAdd(fi, r) { const a = PCAL[fi]; a.push(r); if (a.length > 60) a.shift(); if (a.length >= 15 && (a.length % 5 === 0 || !pcalCache[fi])) {
     const nw = { b: pmed(a.map(x => x.b)), w: pmed(a.map(x => x.w)), L: pmed(a.map(x => x.L)), v: pmed(a.map(x => x.v)), d: pmed(a.map(x => x.d)), k: pmed(a.map(x => x.k)), n: a.length }, o = pcalCache[fi];
     // después de la primera medida, cada actualización solo mueve 15%: el tamaño se va afinando sin saltos visibles
-    pcalCache[fi] = o ? Object.fromEntries(Object.keys(nw).map(k => [k, k === 'n' ? nw.n : o[k] + .15 * (nw[k] - o[k])])) : nw;
+    pcalCache[fi] = o || nw;      // una vez medida la uña, su tamaño queda fijo
   } }
 function pcalGet(fi) {
   if (Q.has('nocal') || !pcalCache[fi]) return null;
   /* Las uñas de una misma mano están a la misma distancia: no puede haber una del doble que las otras.
      Ancho: cerca del ancho típico de su dedo y a no más de ±10% de sus vecinas; largo: ±30% del típico. */
   const P = Object.assign({}, pcalCache[fi]), U = UNI[fi], uL = fi === 0 ? U.LW : U.dc + U.end;
-  P.w = clamp(P.w, .88, 1.12); P.L = clamp(P.L, .9 * uL, (fi === 0 ? 1.4 : 2.6) * uL);     // uñas largas (acrílico) se cubren
+  P.w = clamp(P.w, .9, 1.1); P.L = clamp(P.L, .9 * uL, (fi === 0 ? 1.3 : 1.5) * uL);
+  // en tu iPhone la cutícula medida del anular salió al doble que la del índice: se limita a ±20% de lo típico
+  const ub = fi === 0 ? U.bkW : U.dc; P.b = clamp(P.b, .8 * ub, 1.2 * ub);     // uñas largas (acrílico) se cubren
   // mismo largo real que sus vecinas (índice, medio, anular; el meñique un poco más corto): ninguna sale del doble
-  if (fi > 0) { const ls = [1, 2, 3].map(k => pcalCache[k] && pcalCache[k].L * pcalCache[k].k).filter(Boolean); if (ls.length >= 2) { const m = pmed(ls), lo = fi === 4 ? .6 : .75, hi = fi === 4 ? 1.4 : 1.3; P.L = clamp(P.L * P.k, m * lo, m * hi) / P.k; } }
+  if (fi > 0) { const ls = [1, 2, 3].map(k => pcalCache[k] && pcalCache[k].L * pcalCache[k].k).filter(Boolean); if (ls.length >= 2) { const m = pmed(ls), lo = fi === 4 ? .75 : .87, hi = fi === 4 ? 1.05 : 1.15; P.L = clamp(P.L * P.k, m * lo, m * hi) / P.k; } }
   if (fi > 0) { const ws = [1, 2, 3, 4].map(k => pcalCache[k] && pcalCache[k].w).filter(Boolean).map(v => clamp(v, .88, 1.12)); if (ws.length >= 2) { const m = pmed(ws); P.w = clamp(P.w, m * .92, m * 1.08); } }
   return P;
 }
@@ -1097,6 +1099,18 @@ function handFlex(tr) {
   return [0, 1, 2, 3, 4].map(f => { const a = 1 + 4 * f; return Math.round(ang3(v3(a, a + 1), v3(a + 1, a + 2)) + ang3(v3(a + 1, a + 2), v3(a + 2, a + 3))); });
 }
 function drawGyroDev(now) {
+  // contorno de cada uña tal como la lee la IA (cian) y el eje con que la dibujo (amarillo, desde la cutícula)
+  if (!drawGyroDev.tc) drawGyroDev.tc = document.createElement('canvas');
+  const tc = drawGyroDev.tc, tx = tc.getContext('2d');
+  for (const d of DEVM || []) {
+    if (tc.width !== d.c.width || tc.height !== d.c.height) { tc.width = d.c.width; tc.height = d.c.height; }
+    tx.globalCompositeOperation = 'source-over'; tx.clearRect(0, 0, tc.width, tc.height); tx.drawImage(d.c, 0, 0);
+    tx.globalCompositeOperation = 'source-in'; tx.fillStyle = '#00e5ff'; tx.fillRect(0, 0, tc.width, tc.height);
+    ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(d.th); ctx.translate(MG.u0 * d.wg, MG.v0 * d.wg); ctx.scale((MG.u1 - MG.u0) * d.wg / MG.U, (MG.v1 - MG.v0) * d.wg / MG.V);
+    ctx.globalAlpha = .45; ctx.imageSmoothingEnabled = true; ctx.drawImage(tc, 0, 0); ctx.restore();
+    ctx.save(); ctx.strokeStyle = '#ffe600'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(d.ox, d.oy); ctx.lineTo(d.ox + Math.cos(d.ang) * d.w * 1.4, d.oy + Math.sin(d.ang) * d.w * 1.4); ctx.stroke();
+    ctx.beginPath(); ctx.arc(d.ox, d.oy, 3, 0, 7); ctx.fillStyle = '#ffe600'; ctx.fill(); ctx.restore();
+  }
   for (const tr of tracks) {
     if (now - tr.seen > .3 || !tr.gy) continue;
     const P = tr.p, k = W, pc = [0, 5, 9, 13, 17].reduce((a, i) => (a.x += P[i].x / 5, a.y += P[i].y / 5, a), { x: 0, y: 0 });
@@ -1132,7 +1146,9 @@ function drawGyroDev(now) {
   }
 }
 /* ───────── Render ───────── */
+let DEVM = null;
 function renderHands(t, now) {
+  DEVM = Q.has('dev') ? [] : null;
   pcalTick(now, tracks.some(tr => now - tr.seen < .3));
   for (const tr of tracks) {
     const back = FORCE_BACK() || isBack(tr);
@@ -1167,19 +1183,19 @@ function renderHands(t, now) {
         if (P) {
           /* Medidas de la mano de esta persona (mediana de sus primeras lecturas buenas): cutícula, ancho, largo, corrimiento y giro
              propios de cada dedo. La IA en vivo solo ajusta un poquito encima de eso, así no tiembla ni se sale de su uña. */
-          bk = P.b * Lu; wv = P.w * wp; Ln = Math.max(P.L * Lu, .6 * wv); lat = clamp(P.v * wg0, -.45 * wp, .45 * wp); dth = P.d;
+          bk = P.b * Lu; wv = P.w * wp; Ln = Math.max(P.L * Lu, .6 * wv); lat = clamp(P.v * wg0, -.45 * wp, .45 * wp); dth = fi === 0 ? P.d : 0;      // la uña apunta exactamente hacia donde apunta su dedo
           if (MGx) {
             const wg = wg0, c = Math.cos(MGx.dth), sn = Math.sin(MGx.dth), bu = MGx.mu + MGx.s0 * c, bv = MGx.mv + MGx.s0 * sn;
-            bk = clamp(-bu * wg, bk * .94, bk * 1.06); wv = clamp(MGx.wd * wg * (fi === 0 ? 1.12 : 1), wv * (fi === 0 ? .8 : .94), wv * 1.06);
+            // tamaño y cutícula: fijos de esta persona (ya no cambian cuadro a cuadro)
             lat = lat + clamp(bv * wg - lat, -.1 * wp, .1 * wp);     // giro: fijo de esta persona (la IA ya no lo mueve cuadro a cuadro)
           }
         } else if (MGx) {
           const wg = F.wk * g.S, c = Math.cos(MGx.dth), sn = Math.sin(MGx.dth), bu = MGx.mu + MGx.s0 * c, bv = MGx.mv + MGx.s0 * sn;
           bk = clamp(-bu * wg, bk - (fi === 0 ? .12 * wg : .1 * L0), bk + (fi === 0 ? .12 * wg : .16 * L0));
           lat = clamp(bv * wg, -.45 * wp, .45 * wp);       // de lado la uña se ve corrida respecto al hueso: la máscara manda
-          dth = clamp(MGx.dth, fi === 0 ? -.7 : -.25, fi === 0 ? .7 : .25);      // el pulgar casi siempre se ve girado respecto a su hueso
-          wv = clamp(MGx.wd * wg * (fi === 0 ? 1.12 : 1), (fi === 0 ? .65 : .9) * wp, 1.1 * wp);
-          const mL = (MGx.s1 - MGx.s0) * wg; Ln = fi === 0 ? clamp(mL, .9 * Ln, 1.15 * Ln) : clamp(mL, Ln, Ln + .7 * L0);
+          dth = fi === 0 ? clamp(MGx.dth, -.7, .7) : 0;      // el pulgar casi siempre se ve girado respecto a su hueso
+          // tamaño: el típico hasta medir esta mano (1–2 s)
+
 
         }
         ox = g.tip.x - g.dx * bk + nx * lat; oy = g.tip.y - g.dy * bk + ny * lat;
@@ -1228,6 +1244,7 @@ function renderHands(t, now) {
       const pr = e.pres == null ? 1 : e.pres, pk = clamp((pr - .2) / .4, 0, 1);
       const wk = WIDTHS[state.wid].k * (fi === 4 ? .97 : 1);
       const ambX = e.amb ? Object.assign(e.amb, { gs: clamp(-gy.nx * Math.sin(ang) + gy.ny * Math.cos(ang), -1, 1), tl: clamp(1 - gy.nz, 0, 1) }) : null;
+      if (DEVM && e.mkC && e.mkN >= 2) DEVM.push({ c: e.mkC, x: g.tip.x, y: g.tip.y, th: g.th, wg: F.wk * g.S, fi, ox, oy, ang, w });
       const PM = (PAINT_MASK && USE_MASK && refined && e.mkC && e.mkN >= 2 && e.pmOn) ? paintOnMask(e, g, F, fi, ox, oy, ang, w, Lnat, back, ext * (fi === 4 ? .97 : 1), wk, t / 1000, ambX) : null;
       if (PM) {
         ctx.save(); ctx.translate(PM.Ox, PM.Oy); ctx.rotate(ang);
@@ -1318,7 +1335,7 @@ function perfTick(now) {      // cuadros por segundo y cuántas lecturas del mod
   PERF.fps = (PERF.vf || 0) / el; PERF.vf = 0; PERF.rate = ((SEG.upd || 0) - PERF.u) / el / nails; PERF.t = now; PERF.f = 0; PERF.u = SEG.upd || 0;
   if (Q.has('dev')) { const pe = $('perf'); pe.hidden = false; const vis = tracks.filter(tr => now - tr.seen < Math.max(.3, 3 / Math.max(1, PERF.fps))).flatMap(tr => tr.nails || []), nr = vis.filter(e => e && e.n >= 2).length, nm = vis.filter(e => e && e.useMask).length;
     PERF.ref = nr; PERF.msk = nm; PERF.tot = vis.length;
-    pe.textContent = `app v8.7 · ${SEG.ep || '?'}${SEG.gpuErr ? ' (GPU falló: ' + SEG.gpuErr + ')' : ''} · IA ${CFG.model.replace('nail_seg_', '').replace('.onnx', '')} · ${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} · cam ${CAMRES}${SEG.sessT ? ' · thumb ' + CFG.thumbModel.replace('nail_seg_', '').replace('.onnx', '') : ''}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
+    pe.textContent = `app v8.8 · ${SEG.ep || '?'}${SEG.gpuErr ? ' (GPU falló: ' + SEG.gpuErr + ')' : ''} · IA ${CFG.model.replace('nail_seg_', '').replace('.onnx', '')} · ${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} · cam ${CAMRES}${SEG.sessT ? ' · thumb ' + CFG.thumbModel.replace('nail_seg_', '').replace('.onnx', '') : ''}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
 }
 function frame(ts) {
   requestAnimationFrame(frame);
@@ -1503,7 +1520,7 @@ function showReview() {
     const d0 = new Date(), p2 = v => String(v).padStart(2, '0'), stamp = `${d0.getFullYear()}-${p2(d0.getMonth() + 1)}-${p2(d0.getDate())}_${p2(d0.getHours())}-${p2(d0.getMinutes())}-${p2(d0.getSeconds())}`;
     const tj = new File([JSON.stringify(telemetry(stamp))], 'telemetria_' + stamp + '.json', { type: 'application/json' }), vf = new File([recBlob], 'video_' + stamp + '.' + (recBlob.type.includes('mp4') ? 'mp4' : 'webm'), { type: recBlob.type });
     const files = navigator.canShare && navigator.canShare({ files: [vf, tj] }) ? [vf, tj] : navigator.canShare && navigator.canShare({ files: [vf] }) ? [vf] : null;
-    if (files) { try { await navigator.share({ files, title: 'Nail try-on test ' + stamp }); } catch (e) {} if (files.length === 1) toast('Your phone only shares the video; numbers saved too'); }
+    if (files) { try { await navigator.share({ files }); } catch (e) {} if (files.length === 1) toast('Your phone only shares the video; numbers saved too'); }
     if (!files || files.length === 1) { const a = document.createElement('a'); a.href = URL.createObjectURL(tj); a.download = tj.name; document.body.appendChild(a); a.click(); a.remove(); }
   };
   $('share').onclick = async () => {
