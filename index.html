@@ -2975,6 +2975,7 @@ function paintOnMask(e, g, F, fi, ox, oy, ang, w, Lnat, back, ext, wk, t, amb) {
   // máscara: uña detectada (marco del dedo → marco de la uña)
   m.setTransform(1, 0, 0, 1, 0, 0); m.globalCompositeOperation = 'source-over'; m.clearRect(0, 0, Wc, Hc);
   m.translate(X0, Y0); m.rotate(-ang); m.translate(g.tip.x - Ox, g.tip.y - Oy); m.rotate(g.th);
+  // el contorno cian se centra en la línea del dedo (su forma y tamaño se respetan, su corrimiento lateral no)
   m.translate(MG.u0 * wg, MG.v0 * wg); m.scale((MG.u1 - MG.u0) * wg / MG.U, (MG.v1 - MG.v0) * wg / MG.V);
   m.imageSmoothingEnabled = true; m.imageSmoothingQuality = 'high'; m.drawImage(e.mkC, 0, 0);
   m.setTransform(1, 0, 0, 1, 0, 0); m.translate(X0, Y0);
@@ -3449,6 +3450,8 @@ function drawGyroDev(now) {
 }
 /* ───────── Render ───────── */
 let DEVM = null;
+// qué tan de frente está el dorso (1 = plano hacia la cámara, 0 = de lado)
+const FLAT = tr => tr.gy ? clamp((Math.abs(tr.gy.nz) - .8) / .15, 0, 1) : 1;
 function renderHands(t, now) {
   const PALM = tr => !FORCE_BACK() && isBack(tr) === false && Math.abs(tr.sgn) > .5;      // palma hacia la cámara: ahí no hay uñas que pintar
   DEVM = Q.has('dev') ? [] : null;
@@ -3491,12 +3494,12 @@ function renderHands(t, now) {
           if (MGx) {
             const wg = wg0, c = Math.cos(MGx.dth), sn = Math.sin(MGx.dth), bu = MGx.mu + MGx.s0 * c, bv = MGx.mv + MGx.s0 * sn;
             // tamaño y cutícula: fijos de esta persona (ya no cambian cuadro a cuadro)
-            lat = clamp(bv * wg, -.35 * wp, .35 * wp);     // si la IA ve la uña corrida (mano girada, la uña está encima del hueso), se sigue lo que ve     // giro: fijo de esta persona (la IA ya no lo mueve cuadro a cuadro)
+            lat = clamp(bv * wg, -.35 * wp, .35 * wp);     // centro = línea del hueso + lo que el cian indique (máx. 30%: lecturas más corridas son de otra uña)     // giro: fijo de esta persona (la IA ya no lo mueve cuadro a cuadro)
           }
         } else if (MGx) {
           const wg = F.wk * g.S, c = Math.cos(MGx.dth), sn = Math.sin(MGx.dth), bu = MGx.mu + MGx.s0 * c, bv = MGx.mv + MGx.s0 * sn;
           bk = clamp(-bu * wg, bk - (fi === 0 ? .12 * wg : .1 * L0), bk + (fi === 0 ? .12 * wg : .16 * L0));
-          lat = clamp(bv * wg, -.35 * wp, .35 * wp);       // de lado la uña se ve corrida respecto al hueso: la máscara manda
+          lat = clamp(bv * wg, -.35 * wp, .35 * wp);
           dth = fi === 0 ? clamp(MGx.dth, -.7, .7) : 0;      // el pulgar casi siempre se ve girado respecto a su hueso
           // tamaño: el típico hasta medir esta mano (1–2 s)
 
@@ -3549,6 +3552,7 @@ function renderHands(t, now) {
       const wk = WIDTHS[state.wid].k * (fi === 4 ? .97 : 1);
       const ambX = e.amb ? Object.assign(e.amb, { gs: clamp(-gy.nx * Math.sin(ang) + gy.ny * Math.cos(ang), -1, 1), tl: clamp(1 - gy.nz, 0, 1) }) : null;
       if (DEVM && e.mkC && e.mkN >= 2) DEVM.push({ c: e.mkC, x: g.tip.x, y: g.tip.y, th: g.th, wg: F.wk * g.S, fi, ox, oy, ang, w });
+      g.flat = FLAT(tr);
       const PM = (PAINT_MASK && USE_MASK && refined && e.mkC && e.mkN >= 2 && e.pmOn) ? paintOnMask(e, g, F, fi, ox, oy, ang, w, Lnat, back, ext * (fi === 4 ? .97 : 1), wk, t / 1000, ambX) : null;
       if (PM) {
         ctx.save(); ctx.translate(PM.Ox, PM.Oy); ctx.rotate(ang);
@@ -3642,7 +3646,7 @@ function perfTick(now) {      // cuadros por segundo y cuántas lecturas del mod
   PERF.fps = (PERF.vf || 0) / el; PERF.vf = 0; PERF.rate = ((SEG.upd || 0) - PERF.u) / el / nails; PERF.t = now; PERF.f = 0; PERF.u = SEG.upd || 0;
   if (Q.has('dev')) { const pe = $('perf'); pe.hidden = false; const vis = tracks.filter(tr => now - tr.seen < Math.max(.3, 3 / Math.max(1, PERF.fps))).flatMap(tr => tr.nails || []), nr = vis.filter(e => e && e.n >= 2).length, nm = vis.filter(e => e && e.useMask).length;
     PERF.ref = nr; PERF.msk = nm; PERF.tot = vis.length;
-    pe.textContent = `app v9.3 · ${SEG.ep || '?'}${SEG.gpuErr ? ' (GPU falló: ' + SEG.gpuErr + ')' : ''} · IA ${CFG.model.replace('nail_seg_', '').replace('.onnx', '')} · ${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} · cam ${CAMRES}${SEG.sessT ? ' · thumb ' + CFG.thumbModel.replace('nail_seg_', '').replace('.onnx', '') : ''}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
+    pe.textContent = `app v9.4 · ${SEG.ep || '?'}${SEG.gpuErr ? ' (GPU falló: ' + SEG.gpuErr + ')' : ''} · IA ${CFG.model.replace('nail_seg_', '').replace('.onnx', '')} · ${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} · cam ${CAMRES}${SEG.sessT ? ' · thumb ' + CFG.thumbModel.replace('nail_seg_', '').replace('.onnx', '') : ''}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
 }
 function frame(ts) {
   requestAnimationFrame(frame);
@@ -4025,10 +4029,10 @@ function replayTick(ts) {
         let ox = q.ox, oy = q.oy, an = ang, ww = w, Ln = q.Lb - q.back;
         const mg = e.mgSrc === q.mkA ? e.mg : (e.mgSrc = q.mkA, e.mg = maskGeom(q.mkA));
         if (mg) { const wg = FINGERS[fi].wk * q.S, dx = Math.cos(q.th), dy = Math.sin(q.th), c = Math.cos(mg.dth), sn = Math.sin(mg.dth), bu = mg.mu + mg.s0 * c, bv = mg.mv + mg.s0 * sn;
-          ox = q.tx + (bu * dx - bv * dy) * wg; oy = q.ty + (bu * dy + bv * dx) * wg; an = q.th + (fi === 0 ? mg.dth : 0); ww = clamp(mg.wd * wg * 1.06, .85 * w, 1.2 * w); /* un poco más ancho que lo leído: tapa bien los bordes */ Ln = Math.max((mg.s1 - mg.s0) * wg, .9 * ww); }
+          const bvv = clamp(bv, -.35, .35); ox = q.tx + (bu * dx - bvv * dy) * wg; oy = q.ty + (bu * dy + bvv * dx) * wg;      /* mano plana: centrada en la línea del dedo */ an = q.th + (fi === 0 ? mg.dth : 0); ww = clamp(mg.wd * wg * 1.06, .85 * w, 1.2 * w); /* un poco más ancho que lo leído: tapa bien los bordes */ Ln = Math.max((mg.s1 - mg.s0) * wg, .9 * ww); }
         const ext2 = LENGTHS[state.len].ext * ww * clamp(q.fs, .3, 1), bk = .05 * ww;
         if (CFG.dbg) { const D = window.__rpdbg || (window.__rpdbg = [[], [], [], [], []]); D[fi].push([+(ww / q.S).toFixed(3), +((Ln + ext2) / q.S).toFixed(3)]); }
-        const PM = paintOnMask(e, { tip: { x: q.tx, y: q.ty }, th: q.th, S: q.S }, FINGERS[fi], fi, ox, oy, an, ww, Ln, bk, ext2 * (fi === 4 ? .97 : 1), WIDTHS[state.wid].k * (fi === 4 ? .97 : 1), ts / 1000, ambR);
+        const PM = paintOnMask(e, { tip: { x: q.tx, y: q.ty }, th: q.th, S: q.S, flat: clamp((Math.abs(h.gy[2]) - .8) / .15, 0, 1) }, FINGERS[fi], fi, ox, oy, an, ww, Ln, bk, ext2 * (fi === 4 ? .97 : 1), WIDTHS[state.wid].k * (fi === 4 ? .97 : 1), ts / 1000, ambR);
         if (PM) { ctx.save(); ctx.translate(PM.Ox, PM.Oy); ctx.rotate(an); ctx.globalAlpha = Math.min(1, a * 1.15); ctx.drawImage(PM.nc, -PM.X0, -PM.Y0); ctx.restore(); return; }
       }
       ctx.save(); ctx.translate(q.ox - Math.cos(ang) * q.back, q.oy - Math.sin(ang) * q.back); ctx.rotate(ang); ctx.globalAlpha = Math.min(1, a * 1.15);
