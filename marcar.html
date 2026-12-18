@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Marcar uñas</title>
+<style>
+:root { --bg: #111214; --fg: #f3f3f4; --mut: #9a9ca3; --ac: #ff4f8b; --ok: #39d98a; --pan: #1d1f23; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 15px/1.35 system-ui, -apple-system, sans-serif; overflow: hidden; }
+#top { position: fixed; inset: 0 0 auto; padding: calc(env(safe-area-inset-top) + 8px) 10px 8px; display: flex; gap: 8px; align-items: center; background: var(--pan); z-index: 5; flex-wrap: wrap; }
+#top b { font-size: 15px; } #info { color: var(--mut); font-size: 13px; flex: 1; min-width: 120px; }
+button, label.btn { background: #2b2e34; color: var(--fg); border: 0; border-radius: 10px; padding: 10px 12px; font: 600 14px system-ui; cursor: pointer; }
+button.ac { background: var(--ac); } button.ok { background: var(--ok); color: #062; } button:disabled { opacity: .4; }
+#bar { position: fixed; inset: auto 0 0; padding: 8px 10px calc(env(safe-area-inset-bottom) + 8px); display: flex; gap: 6px; flex-wrap: wrap; background: var(--pan); z-index: 5; justify-content: center; }
+#fing { display: flex; gap: 4px; width: 100%; justify-content: center; }
+#fing button { padding: 8px 10px; font-size: 13px; } #fing button.on { background: var(--ac); }
+#cv { position: fixed; left: 0; top: 0; touch-action: none; }
+#help { position: fixed; inset: 0; background: rgba(0,0,0,.85); z-index: 9; display: flex; align-items: center; justify-content: center; padding: 20px; }
+#help[hidden] { display: none; }
+#help div { max-width: 460px; background: var(--pan); border-radius: 16px; padding: 18px; }
+#help li { margin: 6px 0; }
+#toast { position: fixed; left: 50%; top: 40%; transform: translateX(-50%); background: #000c; padding: 10px 14px; border-radius: 10px; z-index: 10; display: none; }
+input[type=file] { display: none; }
+</style>
+</head>
+<body>
+<div id="top">
+  <b>Marcar uñas</b><span id="info">Elige un video</span>
+  <label class="btn ac">Video…<input id="file" type="file" accept="video/*" multiple></label>
+  <button id="bHelp">?</button>
+</div>
+<canvas id="cv"></canvas>
+<div id="bar">
+  <div id="fing"></div>
+  <button id="bUndo">↶ Punto</button>
+  <button id="bDel">Borrar uña</button>
+  <button id="bZoom">Zoom</button>
+  <button id="bPrev">◀</button>
+  <button id="bNext" class="ok">Siguiente ▶</button>
+  <button id="bSkip">Sin uñas</button>
+  <button id="bSend" class="ac">Enviar…</button>
+</div>
+<div id="help"><div>
+  <b>Cómo marcar (1–2 min por cuadro)</b>
+  <ol>
+    <li>Toca <b>Video…</b> y elige un video tuyo. La página saca 1 cuadro cada medio segundo.</li>
+    <li>Elige el dedo abajo (Pulgar… Meñique).</li>
+    <li>Toca el borde de la uña dando la vuelta: 8–12 puntos. Empieza en la cutícula. Toca el primer punto para cerrarla.</li>
+    <li>Si la uña es chica, toca <b>Zoom</b> y luego toca sobre la uña.</li>
+    <li>Marca todas las uñas que se vean y toca <b>Siguiente</b>. Si un cuadro no sirve, <b>Sin uñas</b>.</li>
+    <li>Todo se guarda solo en tu teléfono. Cuando acabes (o cada 50 cuadros), toca <b>Enviar…</b> y mándalo por Telegram o a GitHub.</li>
+  </ol>
+  <button class="ac" id="bOk" style="width:100%">Entendido</button>
+</div></div>
+<div id="toast"></div>
+<script>
+(() => {
+const $ = id => document.getElementById(id), cv = $('cv'), ctx = cv.getContext('2d');
+const FN = ['Pulgar', 'Índice', 'Medio', 'Anular', 'Meñique'];
+let frames = [], cur = 0, fsel = 1, pts = [], zoom = null, zoomMode = false, img = null;
+const toast = m => { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 1800); };
+// ── guardado en el teléfono (IndexedDB) ──
+let db; const dbp = new Promise(r => { const q = indexedDB.open('marcas', 1); q.onupgradeneeded = () => q.result.createObjectStore('f', { keyPath: 'id' }); q.onsuccess = () => { db = q.result; r(); }; q.onerror = () => r(); });
+const put = f => db && db.transaction('f', 'readwrite').objectStore('f').put(f);
+const all = () => new Promise(r => { if (!db) return r([]); const q = db.transaction('f').objectStore('f').getAll(); q.onsuccess = () => r(q.result.sort((a, b) => a.id < b.id ? -1 : 1)); q.onerror = () => r([]); });
+// ── dedos ──
+FN.forEach((n, i) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { fsel = i; drawFing(); }; $('fing').appendChild(b); });
+function drawFing() { [...$('fing').children].forEach((b, i) => b.classList.toggle('on', i === fsel)); }
+// ── sacar cuadros del video ──
+$('file').onchange = async e => {
+  for (const f of e.target.files) {
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.src = URL.createObjectURL(f);
+    await new Promise(r => v.onloadedmetadata = r);
+    const dur = v.duration || 0, step = .5, base = f.name.replace(/\W+/g, '_').slice(0, 30) + '_' + Date.now();
+    const sc = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement('canvas');
+    c.width = Math.round(v.videoWidth * sc); c.height = Math.round(v.videoHeight * sc);
+    for (let t = .1, k = 0; t < dur; t += step, k++) {
+      await new Promise(r => { v.onseeked = r; v.currentTime = t; });
+      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+      const jpg = c.toDataURL('image/jpeg', .88), fr = { id: base + '_' + String(k).padStart(4, '0'), video: f.name, t: +t.toFixed(2), w: c.width, h: c.height, jpg, nails: [], done: false };
+      frames.push(fr); put(fr); $('info').textContent = `Sacando cuadros… ${frames.length}`;
+    }
+    URL.revokeObjectURL(v.src);
+  }
+  const first = frames.findIndex(f => !f.done); go(first < 0 ? 0 : first);
+};
+// ── dibujar ──
+let view = { s: 1, x: 0, y: 0 };
+function fit() {
+  const top = $('top').offsetHeight, bot = $('bar').offsetHeight, W = innerWidth, H = innerHeight - top - bot;
+  cv.style.top = top + 'px'; cv.width = W * devicePixelRatio; cv.height = H * devicePixelRatio; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  draw();
+}
+function draw() {
+  const f = frames[cur]; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!f || !img) return;
+  let s = Math.min(cv.width / f.w, cv.height / f.h), x = (cv.width - f.w * s) / 2, y = (cv.height - f.h * s) / 2;
+  if (zoom) { const z = 3; s *= z; x = cv.width / 2 - zoom.x * s; y = cv.height / 2 - zoom.y * s; }
+  view = { s, x, y }; ctx.setTransform(s, 0, 0, s, x, y); ctx.drawImage(img, 0, 0);
+  const lw = 2 / s;
+  for (const n of f.nails) { ctx.beginPath(); n.poly.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fillStyle = 'rgba(57,217,138,.35)'; ctx.fill(); ctx.strokeStyle = '#39d98a'; ctx.lineWidth = lw; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = `${14 / s}px system-ui`; ctx.fillText(FN[n.finger], n.poly[0][0], n.poly[0][1] - 4 / s); }
+  if (pts.length) { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.strokeStyle = '#ff4f8b'; ctx.lineWidth = lw; ctx.stroke();
+    pts.forEach((p, i) => { ctx.beginPath(); ctx.arc(p[0], p[1], (i ? 3 : 6) / s, 0, 7); ctx.fillStyle = i ? '#ff4f8b' : '#fff'; ctx.fill(); }); }
+  $('info').textContent = `Cuadro ${cur + 1}/${frames.length} · ${frames.filter(f => f.done).length} listos · ${f.nails.length} uñas aquí`;
+}
+function go(i) { if (!frames.length) return; cur = Math.max(0, Math.min(frames.length - 1, i)); pts = []; zoom = null; img = new Image(); img.onload = draw; img.src = frames[cur].jpg; }
+// ── tocar ──
+cv.addEventListener('pointerdown', e => {
+  const f = frames[cur]; if (!f) return; const r = cv.getBoundingClientRect();
+  const px = ((e.clientX - r.left) * devicePixelRatio - view.x) / view.s, py = ((e.clientY - r.top) * devicePixelRatio - view.y) / view.s;
+  if (zoomMode) { zoom = { x: px, y: py }; zoomMode = false; $('bZoom').textContent = 'Sin zoom'; draw(); return; }
+  if (pts.length >= 3 && Math.hypot(px - pts[0][0], py - pts[0][1]) * view.s < 22 * devicePixelRatio) {
+    f.nails.push({ finger: fsel, poly: pts.map(p => [+p[0].toFixed(1), +p[1].toFixed(1)]) }); pts = []; put(f); if (fsel < 4) { fsel++; drawFing(); } draw(); return;
+  }
+  pts.push([px, py]); draw();
+});
+$('bUndo').onclick = () => { pts.pop(); draw(); };
+$('bDel').onclick = () => { const f = frames[cur]; if (pts.length) pts = []; else if (f && f.nails.length) { f.nails.pop(); put(f); } draw(); };
+$('bZoom').onclick = () => { if (zoom) { zoom = null; $('bZoom').textContent = 'Zoom'; draw(); } else { zoomMode = true; toast('Toca la uña que quieres agrandar'); } };
+$('bPrev').onclick = () => go(cur - 1);
+$('bNext').onclick = () => { const f = frames[cur]; if (f) { f.done = true; put(f); } fsel = 1; drawFing(); go(cur + 1); };
+$('bSkip').onclick = () => { const f = frames[cur]; if (f) { f.nails = []; f.done = true; f.skip = true; put(f); } go(cur + 1); };
+// ── enviar ──
+$('bSend').onclick = async () => {
+  const done = frames.filter(f => f.done && !f.skip && f.nails.length);
+  if (!done.length) { toast('Marca al menos un cuadro'); return; }
+  const d = new Date(), p2 = v => String(v).padStart(2, '0'), stamp = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}_${p2(d.getHours())}-${p2(d.getMinutes())}`;
+  const json = JSON.stringify({ version: 1, tool: 'marcar.html', fingers: FN, frames: done.map(f => ({ id: f.id, video: f.video, t: f.t, w: f.w, h: f.h, nails: f.nails, jpg: f.jpg })) });
+  const file = new File([json], `marcas_${stamp}.json`, { type: 'application/json' });
+  const tok = localStorage.getItem('gh.tok'), repo = localStorage.getItem('gh.repo');
+  if (tok && repo && json.length < 60e6 && confirmBox(`¿Subir ${done.length} cuadros a GitHub? (Cancelar = compartir por Telegram)`)) {
+    try {
+      const b64 = btoa(unescape(encodeURIComponent(json)));
+      const r = await fetch(`https://api.github.com/repos/${repo}/contents/avances/marcas/marcas_${stamp}.json`, { method: 'PUT', headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json' }, body: JSON.stringify({ message: 'Marcas de uñas ' + stamp, content: b64 }) });
+      if (r.ok) { toast('Subido a GitHub ✓'); return; } toast('GitHub: ' + r.status + ' — se abre compartir');
+    } catch (e) { toast('Sin conexión — se abre compartir'); }
+  }
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Marcas de uñas ' + stamp }); return; } catch (e) { return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+};
+// confirm() nativo puede no salir en algunos visores: caja propia sencilla
+function confirmBox(msg) { try { return window.confirm(msg); } catch (e) { return false; } }
+$('bHelp').onclick = () => $('help').hidden = false; $('bOk').onclick = () => { $('help').hidden = true; };
+addEventListener('resize', fit);
+dbp.then(all).then(fs => { frames = fs; drawFing(); fit(); if (frames.length) { const i = frames.findIndex(f => !f.done); go(i < 0 ? 0 : i); } });
+})();
+</script>
+</body>
+</html>

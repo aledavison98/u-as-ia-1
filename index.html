@@ -60,11 +60,14 @@ button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 .chip span{max-width:66px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.3em}
 #actions{display:flex;align-items:center;gap:12px;padding:4px max(14px,var(--sar)) 0 max(14px,var(--sal))}
 #book{flex:1;height:46px;border-radius:14px;background:var(--brand);color:var(--brand-ink);font-weight:650;font-size:15px}
+#sendC{background:#2b2e34;color:#fff;border:0;border-radius:14px;padding:0 12px;height:48px;font:600 13px system-ui;flex:none}
+.recw{display:flex;flex-direction:column;align-items:center;gap:2px;flex:none}.recw small{font:600 10px system-ui;color:#fff;opacity:.85}
 #rec{width:54px;height:54px;border-radius:50%;border:3px solid #fff;display:grid;place-items:center;position:relative;flex:none;background:none}
 #rec b{width:38px;height:38px;border-radius:50%;background:#ff3b4e;display:block;transition:all .15s}
 #rec.on b{width:22px;height:22px;border-radius:6px}
 #rec svg{position:absolute;inset:-6px;width:calc(100% + 12px);height:calc(100% + 12px);transform:rotate(-90deg);pointer-events:none}
 #rec circle{fill:none;stroke:var(--brand);stroke-width:3;stroke-dasharray:213.6;stroke-dashoffset:213.6;stroke-linecap:round}
+#shot[hidden],#sendC[hidden],.tbtn[hidden]{display:none!important}
 #shot{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:#ffffff14;display:grid;place-items:center;flex:none}
 
 .sheet{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:24px max(20px,var(--sar)) 24px max(20px,var(--sal));
@@ -118,7 +121,8 @@ label.ghost{display:grid;place-items:center;cursor:pointer;font-size:14px}
   <div id="chips"></div>
   <div id="actions">
     <button id="shot" aria-label="Take a photo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
-    <button id="rec" aria-label="Scan my hand" title="Scan my hand (8 s), then try designs on the recording"><b></b><svg viewBox="0 0 68 68"><circle cx="34" cy="34" r="34"/></svg></button>
+    <div class="recw"><button id="rec" aria-label="Scan my hand" title="Scan my hand (8 s), then try designs on the recording"><b></b><svg viewBox="0 0 68 68"><circle cx="34" cy="34" r="34"/></svg></button><small>Scan &amp; try</small></div>
+    <button id="sendC" hidden>● Send to Claude</button>
     <button id="book">Book this design</button>
   </div>
 </section>
@@ -2486,7 +2490,7 @@ const CFG = {
   store: (Q.get('s') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 48)
 };
 const APP = window.APP_CONFIG || {};
-const TABS_HIDE = new Set();
+const TABS_HIDE = new Set(['wid']);      // el ancho lo mide la app en cada persona: no se pregunta
 if (/^[0-9a-f]{6}$/i.test(CFG.brand)) document.documentElement.style.setProperty('--brand', '#' + CFG.brand);
 
 const MP_VER = '0.10.14';
@@ -2831,7 +2835,7 @@ async function startCamera() {
     facingMode: { ideal: facing },
     width: { ideal: portrait ? 1080 : 1920 }, height: { ideal: portrait ? 1440 : 1080 },
     aspectRatio: { ideal: portrait ? 3 / 4 : 16 / 9 },
-    frameRate: { ideal: 30, min: 20 } } };
+    frameRate: { ideal: 30, max: 30, min: 20 } } };
   stream = await navigator.mediaDevices.getUserMedia(constraints);
   cam.srcObject = stream;
   try { await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom: 1 }] }); } catch (e) {}
@@ -2839,9 +2843,9 @@ async function startCamera() {
   await new Promise(r => { if (cam.videoWidth) r(); else cam.onloadedmetadata = () => r(); });
   // las uñas se leen recortadas de la imagen completa de la cámara: si llegó en baja resolución, se pide alta (la toma se ve igual)
   if (Math.max(cam.videoWidth, cam.videoHeight) < 1200) {
-    try { await stream.getVideoTracks()[0].applyConstraints({ width: { ideal: portrait ? 1080 : 1920 }, height: { ideal: portrait ? 1440 : 1080 }, frameRate: { ideal: 30 } }); await new Promise(r => setTimeout(r, 300)); } catch (e) {}
+    try { await stream.getVideoTracks()[0].applyConstraints({ width: { ideal: portrait ? 1080 : 1920 }, height: { ideal: portrait ? 1440 : 1080 }, frameRate: { ideal: 30, max: 30 } }); await new Promise(r => setTimeout(r, 300)); } catch (e) {}
   }
-  CAMRES = cam.videoWidth + '×' + cam.videoHeight;
+  CAMRES = cam.videoWidth + '×' + cam.videoHeight; try { const fr = stream.getVideoTracks()[0].getSettings().frameRate; if (fr) CAMRES += ' @' + Math.round(fr); } catch (e) {}
   sizeCanvas();
   mirror = facing === 'user';
   tracks = []; calib = { Left: null, Right: null }; lastVT = -1;
@@ -3033,16 +3037,31 @@ function loadScript(src) { return new Promise((res, rej) => { const el = documen
 async function initSeg() {
   if (SEG.started) return; SEG.started = true;
   try {
-    await loadScript(ORT_BASE + 'ort.wasm.min.js');
-    ort.env.wasm.wasmPaths = ORT_BASE; ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = true;   // corre en segundo plano, sin frenar el video
-    const r = await fetch(CFG.model); if (!r.ok) throw new Error('modelo ' + r.status);
-    SEG.sess = await ort.InferenceSession.create(await r.arrayBuffer(), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+    /* En el iPhone el modelo en CPU tardaba 550–950 ms por lectura (cada uña se leía ~1 vez por segundo → saltos de tamaño y
+       dirección). Si el teléfono tiene tarjeta gráfica disponible para la web (WebGPU), el modelo corre ahí: mucho más rápido. */
+    let pref = null; try { pref = localStorage.getItem('ep'); } catch (e) {}
+    const gpu = !Q.has('cpu') && (pref !== 'cpu' || Q.has('gpu')) && !!navigator.gpu && !!(await navigator.gpu.requestAdapter().catch(() => null));
+    await loadScript(ORT_BASE + (gpu ? 'ort.webgpu.min.js' : 'ort.wasm.min.js'));
+    ort.env.wasm.wasmPaths = ORT_BASE; ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = !gpu;   // CPU: corre en segundo plano, sin frenar el video
+    const r = await fetch(CFG.model); if (!r.ok) throw new Error('modelo ' + r.status); const buf = await r.arrayBuffer();
     SEG.n = segN(CFG.model);
+    if (gpu) {
+      try {
+        SEG.sess = await ort.InferenceSession.create(buf, { executionProviders: ['webgpu'], graphOptimizationLevel: 'all' });
+        const nn = SEG.n, x = () => new ort.Tensor('float32', new Float32Array(3 * 3 * nn * nn), [3, 3, nn, nn]);
+        const lim = (pr, ms) => Promise.race([pr, new Promise((_, rj) => setTimeout(() => rj(new Error('GPU lenta')), ms))]);
+        await lim(SEG.sess.run({ image: x() }), 8000);                       // 1ª vez: prepara la tarjeta
+        const t0 = performance.now(); await lim(SEG.sess.run({ image: x() }), 1500); SEG.warm = Math.round(performance.now() - t0);
+        if (SEG.warm > 250) throw new Error('GPU lenta ' + SEG.warm + ' ms');   // si no es claramente más rápida que la CPU, se usa la CPU
+        SEG.ep = 'GPU';
+      } catch (e) { SEG.sess = null; SEG.gpuErr = String(e && e.message || e).slice(0, 60); try { localStorage.setItem('ep', 'cpu'); } catch (e2) {} }   // la próxima vez arranca directo en CPU (en segundo plano)
+    }
+    if (!SEG.sess) { SEG.sess = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }); SEG.ep = 'CPU'; }
     try { const nn = SEG.n; await SEG.sess.run({ image: new ort.Tensor('float32', new Float32Array(2 * 3 * nn * nn), [2, 3, nn, nn]) }); SEG.batch = !Q.has('nobatch'); } catch (e) { SEG.batch = false; }
     SEG.ready = true;
     // el pulgar (sobre todo de lado) lo lee mejor su propio modelo (v3b: 0.86 contra 0.46 en pulgar de lado)
     const TM = CFG.thumbModel;
-    if (!Q.has('onemodel') && CFG.model !== TM) fetch(TM).then(r2 => r2.ok ? r2.arrayBuffer() : null).then(b => b && ort.InferenceSession.create(b, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }))
+    if (!Q.has('onemodel') && CFG.model !== TM) fetch(TM).then(r2 => r2.ok ? r2.arrayBuffer() : null).then(b => b && ort.InferenceSession.create(b, { executionProviders: [SEG.ep === 'GPU' ? 'webgpu' : 'wasm'], graphOptimizationLevel: 'all' }))
       .then(ss => { if (ss) { SEG.nT = segN(TM); SEG.sessT = ss; } }).catch(e => console.warn('modelo del pulgar', e));
   } catch (e) { SEG.err = String((e && e.message) || e); console.warn('Segmentación de uñas no disponible; uso solo los puntos de la mano.', e); }
 }
@@ -3183,11 +3202,15 @@ function cropInto(cx, cy, th, Sz) {
    se mezcla con las anteriores (suaviza el temblor entre cuadros). Se pinta el diseño SOBRE esta máscara, como ModiFace. */
 // cutícula a dc×(articulación→punta) detrás de la punta del dedo; el borde natural termina end× más allá de la punta; w = ancho relativo
 const UNI = [{ dc: .44, end: .06, w: .97, bkW: .78, LW: 1.3 }, { dc: .47, end: .06, w: 1.03 }, { dc: .41, end: .06, w: 1.05 }, { dc: .41, end: .06, w: 1.02 }, { dc: .5, end: .05, w: 1.0 }];   // medido en fotos de uñas naturales
-const PAINT_MASK = Q.has('paintmask');
+const PAINT_MASK = !Q.has('nopaint');      // el diseño se pinta sobre el contorno real de la uña que ve la IA (se estira a su borde)
 // Calibración por persona: las primeras ~15 lecturas buenas de cada dedo definen sus medidas; si no hay manos 4 s, se asume otra persona
 const PCAL = [[], [], [], [], []]; let pcalSeen = 0, pcalCache = [null, null, null, null, null];
 const pmed = a => { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; };
-function pcalAdd(fi, r) { const a = PCAL[fi]; a.push(r); if (a.length > 60) a.shift(); if (a.length >= 15 && (a.length % 5 === 0 || !pcalCache[fi])) pcalCache[fi] = { b: pmed(a.map(x => x.b)), w: pmed(a.map(x => x.w)), L: pmed(a.map(x => x.L)), v: pmed(a.map(x => x.v)), d: pmed(a.map(x => x.d)), k: pmed(a.map(x => x.k)), n: a.length }; }
+function pcalAdd(fi, r) { const a = PCAL[fi]; a.push(r); if (a.length > 60) a.shift(); if (a.length >= 15 && (a.length % 5 === 0 || !pcalCache[fi])) {
+    const nw = { b: pmed(a.map(x => x.b)), w: pmed(a.map(x => x.w)), L: pmed(a.map(x => x.L)), v: pmed(a.map(x => x.v)), d: pmed(a.map(x => x.d)), k: pmed(a.map(x => x.k)), n: a.length }, o = pcalCache[fi];
+    // después de la primera medida, cada actualización solo mueve 15%: el tamaño se va afinando sin saltos visibles
+    pcalCache[fi] = o ? Object.fromEntries(Object.keys(nw).map(k => [k, k === 'n' ? nw.n : o[k] + .15 * (nw[k] - o[k])])) : nw;
+  } }
 function pcalGet(fi) {
   if (Q.has('nocal') || !pcalCache[fi]) return null;
   /* Las uñas de una misma mano están a la misma distancia: no puede haber una del doble que las otras.
@@ -3371,6 +3394,18 @@ function drawGyroDev(now) {
   for (const tr of tracks) {
     if (now - tr.seen > .3 || !tr.gy) continue;
     const P = tr.p, k = W, pc = [0, 5, 9, 13, 17].reduce((a, i) => (a.x += P[i].x / 5, a.y += P[i].y / 5, a), { x: 0, y: 0 });
+    // huesos (modo dev): las 21 articulaciones que ve el detector de mano, unidas por dedo, con cuánto se dobla cada dedo
+    const BONES = [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [0, 9, 10, 11, 12], [0, 13, 14, 15, 16], [0, 17, 18, 19, 20], [5, 9, 13, 17]], COLS = ['#ffb020', '#ff5a5a', '#4ade80', '#60a5fa', '#c084fc', '#ffffff'];
+    const v3 = (a, b) => [P[b].x - P[a].x, P[b].y - P[a].y, ((P[b].z || 0) - (P[a].z || 0)) * W];
+    const ang3 = (u, w2) => { const d = u[0] * w2[0] + u[1] * w2[1] + u[2] * w2[2], m = Math.hypot(...u) * Math.hypot(...w2) || 1; return Math.round(Math.acos(clamp(d / m, -1, 1)) * 180 / Math.PI); };
+    ctx.save(); ctx.lineCap = 'round';
+    BONES.forEach((b, bi) => { ctx.strokeStyle = COLS[bi]; ctx.lineWidth = bi === 5 ? 2 : 3; ctx.globalAlpha = .9; ctx.beginPath(); b.forEach((i, k) => k ? ctx.lineTo(P[i].x, P[i].y) : ctx.moveTo(P[i].x, P[i].y)); ctx.stroke(); });
+    for (let i = 0; i < 21; i++) { ctx.beginPath(); ctx.arc(P[i].x, P[i].y, i % 4 === 0 ? 5 : 4, 0, 7); ctx.fillStyle = i === 0 ? '#fff' : COLS[Math.min(4, Math.floor((i - 1) / 4))]; ctx.globalAlpha = 1; ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke(); }
+    ctx.font = 'bold 12px system-ui'; ctx.fillStyle = '#fff'; ctx.shadowColor = '#000'; ctx.shadowBlur = 3;
+    ['pul', 'índ', 'med', 'anu', 'meñ'].forEach((nm, f) => { const a = 1 + 4 * f, flex = ang3(v3(a, a + 1), v3(a + 1, a + 2)) + ang3(v3(a + 1, a + 2), v3(a + 2, a + 3)), e = tr.nails && tr.nails[f];
+      const sz = e && e.rr ? ` ${Math.round(e.rr.w)}×${Math.round(e.rr.Lb)}` : '', ai = e && e.mkN >= 2 ? ' IA' : '';
+      ctx.fillText(`${nm} ${flex}°${sz}${ai}`, P[a + 3].x + 8, P[a + 3].y); });
+    ctx.restore();
     const n = [tr.gy.nx, tr.gy.ny, tr.gy.nz];
     let f = [P[9].x - P[0].x, P[9].y - P[0].y, ((P[9].z || 0) - (P[0].z || 0)) * k]; const d = f[0] * n[0] + f[1] * n[1] + f[2] * n[2];
     f = f.map((v, i) => v - d * n[i]); const fm = Math.hypot(...f) || 1; f = f.map(v => v / fm);
@@ -3430,15 +3465,16 @@ function renderHands(t, now) {
           if (MGx) {
             const wg = wg0, c = Math.cos(MGx.dth), sn = Math.sin(MGx.dth), bu = MGx.mu + MGx.s0 * c, bv = MGx.mv + MGx.s0 * sn;
             bk = clamp(-bu * wg, bk * .94, bk * 1.06); wv = clamp(MGx.wd * wg * (fi === 0 ? 1.12 : 1), wv * (fi === 0 ? .8 : .94), wv * 1.06);
-            lat = lat + clamp(bv * wg - lat, -.1 * wp, .1 * wp); dth = P.d + clamp(MGx.dth - P.d, -.08, .08);
+            lat = lat + clamp(bv * wg - lat, -.1 * wp, .1 * wp);     // giro: fijo de esta persona (la IA ya no lo mueve cuadro a cuadro)
           }
         } else if (MGx) {
           const wg = F.wk * g.S, c = Math.cos(MGx.dth), sn = Math.sin(MGx.dth), bu = MGx.mu + MGx.s0 * c, bv = MGx.mv + MGx.s0 * sn;
           bk = clamp(-bu * wg, bk - (fi === 0 ? .12 * wg : .1 * L0), bk + (fi === 0 ? .12 * wg : .16 * L0));
           lat = clamp(bv * wg, -.45 * wp, .45 * wp);       // de lado la uña se ve corrida respecto al hueso: la máscara manda
           dth = clamp(MGx.dth, fi === 0 ? -.7 : -.25, fi === 0 ? .7 : .25);      // el pulgar casi siempre se ve girado respecto a su hueso
-          wv = clamp(MGx.wd * wg * (fi === 0 ? 1.12 : 1), (fi === 0 ? .65 : .9) * wp, 1.1 * wp);      // ancho universal por dedo; la IA solo lo mueve ±10% (pulgar de lado: puede angostarse)    // pulgar de lado: la uña también se ve de lado (más angosta)
-          const mL = (MGx.s1 - MGx.s0) * wg; Ln = fi === 0 ? clamp(mL, .9 * Ln, 1.15 * Ln) : clamp(mL, Ln, Ln + .7 * L0);               // si ya trae uña larga, se tapa completa
+          wv = clamp(MGx.wd * wg * (fi === 0 ? 1.12 : 1), (fi === 0 ? .65 : .9) * wp, 1.1 * wp);
+          const mL = (MGx.s1 - MGx.s0) * wg; Ln = fi === 0 ? clamp(mL, .9 * Ln, 1.15 * Ln) : clamp(mL, Ln, Ln + .7 * L0);
+
         }
         ox = g.tip.x - g.dx * bk + nx * lat; oy = g.tip.y - g.dy * bk + ny * lat;
         ang = g.th + dth; w = wv; Lnat = Math.max(Ln, .6 * w);
@@ -3456,7 +3492,8 @@ function renderHands(t, now) {
           const tS = PERF.rate > 0 ? clamp(1.6 / PERF.rate, .08, .3) : .16;     // teléfono rápido: suaviza poco; lento: suaviza más
           const kS = 1 - Math.exp(-dt / tS), kF = 1 - Math.exp(-dt / .07);
           for (const k of ['bu', 'bv', 'rd', 'rw', 'rL']) sm[k] += kS * (T[k] - sm[k]);
-          sm.fr += kF * wrap(T.fr - sm.fr);
+          const dF = Math.abs(wrap(T.fr - sm.fr)), kD = 1 - Math.exp(-dt / (dF > .14 ? .06 : .22));   // temblor chico del dedo: casi no pasa; doblarlo de verdad: rápido
+          sm.fr += kD * wrap(T.fr - sm.fr);
         }
         const q = e.sm, th = hr + q.fr, dx = Math.cos(th), dy = Math.sin(th);
         ox = g.tip.x + (q.bu * dx - q.bv * dy) * S; oy = g.tip.y + (q.bu * dy + q.bv * dx) * S;
@@ -3568,10 +3605,10 @@ function perfTick(now) {      // cuadros por segundo y cuántas lecturas del mod
   PERF.f++; if (!PERF.t) { PERF.t = now; PERF.u = SEG.upd || 0; return; }
   const el = now - PERF.t; if (el < 1) return;
   const nails = Math.max(1, tracks.reduce((a, tr) => a + (now - tr.seen < .3 ? 5 : 0), 0));
-  PERF.fps = PERF.f / el; PERF.rate = ((SEG.upd || 0) - PERF.u) / el / nails; PERF.t = now; PERF.f = 0; PERF.u = SEG.upd || 0;
+  PERF.fps = (PERF.vf || 0) / el; PERF.vf = 0; PERF.rate = ((SEG.upd || 0) - PERF.u) / el / nails; PERF.t = now; PERF.f = 0; PERF.u = SEG.upd || 0;
   if (Q.has('dev')) { const pe = $('perf'); pe.hidden = false; const vis = tracks.filter(tr => now - tr.seen < Math.max(.3, 3 / Math.max(1, PERF.fps))).flatMap(tr => tr.nails || []), nr = vis.filter(e => e && e.n >= 2).length, nm = vis.filter(e => e && e.useMask).length;
     PERF.ref = nr; PERF.msk = nm; PERF.tot = vis.length;
-    pe.textContent = `app v8.5 · IA ${CFG.model.replace('nail_seg_', '').replace('.onnx', '')} · ${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} · cam ${CAMRES}${SEG.sessT ? ' · thumb ' + CFG.thumbModel.replace('nail_seg_', '').replace('.onnx', '') : ''}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
+    pe.textContent = `app v8.6 · ${SEG.ep || '?'}${SEG.gpuErr ? ' (GPU falló: ' + SEG.gpuErr + ')' : ''} · IA ${CFG.model.replace('nail_seg_', '').replace('.onnx', '')} · ${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} · cam ${CAMRES}${SEG.sessT ? ' · thumb ' + CFG.thumbModel.replace('nail_seg_', '').replace('.onnx', '') : ''}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
 }
 function frame(ts) {
   requestAnimationFrame(frame);
@@ -3604,7 +3641,7 @@ function frame(ts) {
   if (cam.readyState < 2) return;
   drawVideo();
   if (trackerReady && cam.currentTime !== lastVT) {
-    lastVT = cam.currentTime;
+    lastVT = cam.currentTime; PERF.vf = (PERF.vf || 0) + 1;      // cuadros NUEVOS de la cámara (no los de la pantalla)
     try {
       const res = landmarker.detectForVideo(cam, performance.now());
       const hs = res.handednesses || res.handedness || [];
@@ -3726,19 +3763,19 @@ function startRec() {
   rec = new MediaRecorder(s, recType ? { mimeType: recType, videoBitsPerSecond: 4e6 } : { videoBitsPerSecond: 4e6 });
   rec.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
   rec.onstop = () => {
-    clearInterval(recTimer); $('btnRecN').classList.remove('on'); rec = null; window.__recOn = false; window.__recLog = window.__LOG || [];
+    clearInterval(recTimer); $('btnRecN').classList.remove('on'); $('sendC').textContent = '● Send to Claude'; rec = null; window.__recOn = false; window.__recLog = window.__LOG || [];
     recBlob = new Blob(recChunks, { type: (rec && rec.mimeType) || recType || 'video/webm' });
     showReview();
   };
   window.__LOG = []; window.__logT = 0; window.__recOn = true;
-  rec.start(250); recStart = performance.now(); $('btnRecN').classList.add('on'); toast('Recording 15 seconds… tap again to stop');
+  rec.start(250); recStart = performance.now(); $('btnRecN').classList.add('on'); $('sendC').textContent = '■ Stop (15 s)'; toast('Recording 15 seconds… tap again to stop');
   recTimer = setInterval(() => { if (performance.now() - recStart >= 15000) stopRec(); }, 200);
 }
 function stopRec() { if (rec && rec.state !== 'inactive') rec.stop(); }
 const recNails = () => rec;
 function telemetry(stamp) {
   return { version: 2, date: stamp, ua: navigator.userAgent, W, H, camera: facing, model: CFG.model, design: state.design.id, shape: state.shape, length: state.len, width: state.wid,
-        perf: { cam: CAMRES, fps: +PERF.fps.toFixed(1), modelMs: +(SEG.ms || 0).toFixed(1), batch: !!SEG.batch, nailsPerRun: +(SEG.bn || 1).toFixed(1), readsPerNailPerSec: +PERF.rate.toFixed(2), aiSees: PERF.ref, onMask: PERF.msk, nails: PERF.tot },
+        perf: { ep: SEG.ep || null, gpuErr: SEG.gpuErr || null, cam: CAMRES, fps: +PERF.fps.toFixed(1), modelMs: +(SEG.ms || 0).toFixed(1), batch: !!SEG.batch, nailsPerRun: +(SEG.bn || 1).toFixed(1), readsPerNailPerSec: +PERF.rate.toFixed(2), aiSees: PERF.ref, onMask: PERF.msk, nails: PERF.tot },
         ai: { ready: !!SEG.ready, error: SEG.err || null },
         note: 'nails: [x, y, angle, width, length, presence, ai_refined, painted_on_mask]; landmarks normalized 0..1; no images',
         frames: window.__recLog || [] };
@@ -3957,7 +3994,8 @@ function replayTick(ts) {
 function bind() {
   $('salon').textContent = CFG.salon;
   $('btnRecV').hidden = true; $('btnLog').hidden = true; $('btnExport').hidden = true;   // solo 2 botones de grabar: escanear (abajo) y grabar para mandar (arriba, modo dev)
-  if (!Q.has('dev')) $('btnRecN').hidden = true;   // herramientas de recolección de datos: solo con ?dev
+  $('btnRecN').hidden = true; $('shot').hidden = true;     // grabar: 1) Scan & try (rojo)  2) Send to Claude (solo dev)
+  $('sendC').hidden = !Q.has('dev'); $('sendC').onclick = () => $('btnRecN').onclick();   // herramientas de recolección de datos: solo con ?dev
   $('book').onclick = book; $('bookRv').onclick = book;
   $('rec').onclick = scanClick;
   $('btnLive').onclick = leaveReplay;
