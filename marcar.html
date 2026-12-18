@@ -69,22 +69,39 @@ FN.forEach((n, i) => { const b = document.createElement('button'); b.textContent
 function drawFing() { [...$('fing').children].forEach((b, i) => b.classList.toggle('on', i === fsel)); }
 // ── sacar cuadros del video ──
 $('file').onchange = async e => {
-  for (const f of e.target.files) {
-    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.src = URL.createObjectURL(f);
-    await new Promise(r => v.onloadedmetadata = r);
-    const dur = v.duration || 0, step = .5, base = f.name.replace(/\W+/g, '_').slice(0, 30) + '_' + Date.now();
-    const sc = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement('canvas');
-    c.width = Math.round(v.videoWidth * sc); c.height = Math.round(v.videoHeight * sc);
-    for (let t = .1, k = 0; t < dur; t += step, k++) {
-      await new Promise(r => { v.onseeked = r; v.currentTime = t; });
-      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-      const jpg = c.toDataURL('image/jpeg', .88), fr = { id: base + '_' + String(k).padStart(4, '0'), video: f.name, t: +t.toFixed(2), w: c.width, h: c.height, jpg, nails: [], done: false };
-      frames.push(fr); put(fr); $('info').textContent = `Sacando cuadros… ${frames.length}`;
-    }
-    URL.revokeObjectURL(v.src);
+  const files = [...e.target.files]; e.target.value = '';
+  for (const f of files) {
+    try { await extract(f); } catch (err) { toast('No pude leer ' + f.name + ': ' + (err.message || err)); }
   }
+  if (!frames.length) return;
   const first = frames.findIndex(f => !f.done); go(first < 0 ? 0 : first);
 };
+// En iPhone el video tiene que estar en la página, cargado y "tocado" (play/pause) antes de poder saltar a cada momento
+async function extract(f) {
+  $('info').textContent = 'Abriendo video…';
+  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); v.preload = 'auto';
+  v.style.cssText = 'position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0'; document.body.appendChild(v);
+  const url = URL.createObjectURL(f); v.src = url; v.load();
+  const wait = (ev, ms) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('el video no respondió (' + ev + ')')), ms); v.addEventListener(ev, () => { clearTimeout(t); res(); }, { once: true }); });
+  try {
+    if (v.readyState < 2) await wait('loadeddata', 15000);
+    try { await v.play(); v.pause(); } catch (e) {}
+    const dur = isFinite(v.duration) ? v.duration : 0; if (!dur || !v.videoWidth) throw new Error('video sin duración o sin imagen');
+    const step = .5, base = f.name.replace(/\W+/g, '_').slice(0, 30) + '_' + Date.now();
+    const sc = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement('canvas');
+    c.width = Math.round(v.videoWidth * sc); c.height = Math.round(v.videoHeight * sc); const cx = c.getContext('2d');
+    const total = Math.floor((dur - .1) / step) + 1;
+    for (let k = 0; k < total; k++) {
+      const t = Math.min(dur - .05, .1 + k * step);
+      const sk = wait('seeked', 5000); v.currentTime = t; try { await sk; } catch (e) { continue; }
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));      // iPhone: esperar a que pinte el cuadro
+      cx.drawImage(v, 0, 0, c.width, c.height);
+      const fr = { id: base + '_' + String(k).padStart(4, '0'), video: f.name, t: +t.toFixed(2), w: c.width, h: c.height, jpg: c.toDataURL('image/jpeg', .88), nails: [], done: false };
+      frames.push(fr); put(fr); $('info').textContent = `Sacando cuadros… ${k + 1}/${total}`;
+    }
+    toast(`${total} cuadros listos`);
+  } finally { v.remove(); URL.revokeObjectURL(url); }
+}
 // ── dibujar ──
 let view = { s: 1, x: 0, y: 0 };
 function fit() {

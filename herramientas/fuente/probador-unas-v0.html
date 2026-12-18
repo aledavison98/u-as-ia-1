@@ -1008,7 +1008,7 @@ async function segRun(tr, fi, g, now, im, Sz) {
   segPost(tr, fi, g, now, im, Sz, prob);
 }
 function segPost(tr, fi, g, now, im, Sz, prob) {
-  SEG.upd = (SEG.upd || 0) + 1;
+  SEG.upd = (SEG.upd || 0) + 1; if (tr.nails && tr.nails[fi]) tr.nails[fi].lastSeg = now;
   const r = analyzeMask(prob, im);
   if (CFG.dbg && window.__segs && window.__segs[fi]) window.__segs[fi].r = r ? { dl: +r.dl.toFixed(3), ww: +r.ww.toFixed(1), lenX: +r.lenX.toFixed(1), oa: +r.oa.toFixed(1), ob: +r.ob.toFixed(1) } : null;
   tr.nails = tr.nails || FINGERS.map(newEst);
@@ -1091,6 +1091,11 @@ function handGyro(tr) {
 }
 /* Giroscopio visible (solo modo developer): una esfera en la palma que gira con la mano.
    Rojo = largo de la mano (hacia los dedos), verde = ancho (de lado a lado), azul = hacia dónde mira la palma/el dorso. */
+function handFlex(tr) {
+  const P = tr.p, v3 = (a, b) => [P[b].x - P[a].x, P[b].y - P[a].y, ((P[b].z || 0) - (P[a].z || 0)) * W];
+  const ang3 = (u, w2) => { const d = u[0] * w2[0] + u[1] * w2[1] + u[2] * w2[2], m = Math.hypot(...u) * Math.hypot(...w2) || 1; return Math.acos(clamp(d / m, -1, 1)) * 180 / Math.PI; };
+  return [0, 1, 2, 3, 4].map(f => { const a = 1 + 4 * f; return Math.round(ang3(v3(a, a + 1), v3(a + 1, a + 2)) + ang3(v3(a + 1, a + 2), v3(a + 2, a + 3))); });
+}
 function drawGyroDev(now) {
   for (const tr of tracks) {
     if (now - tr.seen > .3 || !tr.gy) continue;
@@ -1246,7 +1251,11 @@ function renderHands(t, now) {
     window.__logT = now; const L = window.__LOG || (window.__LOG = []);
     L.push({ t: +now.toFixed(2), hands: tracks.filter(tr => now - tr.seen < .2).map(tr => ({ lab: labelOf(tr), back: isBack(tr), S: +tr.S.toFixed(1), gy: tr.gy ? [tr.gy.nx, tr.gy.ny, tr.gy.nz].map(v => +v.toFixed(2)) : null,
       lm: tr.p.map(q => [+(q.x / W).toFixed(3), +(q.y / H).toFixed(3), +q.z.toFixed(3)]),
-      nails: (tr.nails || []).map(e => e && e.dr ? e.dr : null) })) });
+      flex: handFlex(tr),                                                  // cuánto se dobla cada dedo (grados), pulgar..meñique
+      nails: (tr.nails || []).map(e => e && e.dr ? e.dr : null),
+      cal: [0, 1, 2, 3, 4].map(fi => { const P = pcalGet(fi); return P ? [+P.b.toFixed(3), +P.w.toFixed(3), +P.L.toFixed(3), +P.d.toFixed(3)] : null; }),   // medidas de la persona
+      ai: (tr.nails || []).map(e => e ? [e.mkN || 0, e.lastSeg ? +(now - e.lastSeg).toFixed(2) : null] : null) })),      // lecturas de la IA y hace cuánto fue la última
+      ep: SEG.ep || null, ms: +(SEG.ms || 0).toFixed(0) });
     if (L.length > 9000) L.shift();
   }
 }
@@ -1309,7 +1318,7 @@ function perfTick(now) {      // cuadros por segundo y cuántas lecturas del mod
   PERF.fps = (PERF.vf || 0) / el; PERF.vf = 0; PERF.rate = ((SEG.upd || 0) - PERF.u) / el / nails; PERF.t = now; PERF.f = 0; PERF.u = SEG.upd || 0;
   if (Q.has('dev')) { const pe = $('perf'); pe.hidden = false; const vis = tracks.filter(tr => now - tr.seen < Math.max(.3, 3 / Math.max(1, PERF.fps))).flatMap(tr => tr.nails || []), nr = vis.filter(e => e && e.n >= 2).length, nm = vis.filter(e => e && e.useMask).length;
     PERF.ref = nr; PERF.msk = nm; PERF.tot = vis.length;
-    pe.textContent = `app v8.6 · ${SEG.ep || '?'}${SEG.gpuErr ? ' (GPU falló: ' + SEG.gpuErr + ')' : ''} · IA ${CFG.model.replace('nail_seg_', '').replace('.onnx', '')} · ${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} · cam ${CAMRES}${SEG.sessT ? ' · thumb ' + CFG.thumbModel.replace('nail_seg_', '').replace('.onnx', '') : ''}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
+    pe.textContent = `app v8.7 · ${SEG.ep || '?'}${SEG.gpuErr ? ' (GPU falló: ' + SEG.gpuErr + ')' : ''} · IA ${CFG.model.replace('nail_seg_', '').replace('.onnx', '')} · ${PERF.fps.toFixed(0)} fps · AI ${SEG.err ? 'ERROR: ' + SEG.err.slice(0, 40) : SEG.ready ? 'on' : 'loading'} · ${(SEG.ms || 0).toFixed(0)} ms × ${(SEG.bn || 1).toFixed(1)} · cam ${CAMRES}${SEG.sessT ? ' · thumb ' + CFG.thumbModel.replace('nail_seg_', '').replace('.onnx', '') : ''}\n${PERF.rate.toFixed(1)} reads/s per nail · AI sees ${nr}/${vis.length} · on mask ${nm}/${vis.length}`; }
 }
 function frame(ts) {
   requestAnimationFrame(frame);
